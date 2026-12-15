@@ -131,7 +131,7 @@ export const createFitIntervalChrome = (options: {
   fitStartHandle.addInputListener(startListener);
   fitEndHandle.addInputListener(endListener);
 
-  // Drag across the plot to mark a fresh interval.
+  // Plot sweep is pointer-only. Use Left/Right on each fit handle to set the same interval (Shift for fine steps).
   const sweepListener = new DragListener({
     start: (event) => {
       const t = timeFromViewX(chartTransform, viewWidth, plotLayer.globalToLocalPoint(event.pointer.point).x);

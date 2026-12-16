@@ -4,10 +4,10 @@
     "explosions": "Explosions",
     "inelastic": "Inélastique",
     "elastic": "Élastique",
-    "smartCarts": "Smart Carts"
+    "smartCarts": "Chariots intelligents"
   },
   "labels": {
-    "smartCart": "Smart Cart",
+    "smartCart": "Chariot intelligent",
     "redCart": "Chariot rouge",
     "blueCart": "Chariot bleu",
     "red": "Rouge",

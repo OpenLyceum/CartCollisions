@@ -118,7 +118,6 @@
     }
   },
   "a11y": {
-    "cellPattern": "{{row}}, {{column}}",
     "cellValuePattern": "{{row}}, {{column}} : {{value}}",
     "redCartHelp": "Déplacez le chariot rouge sur le rail avec les flèches lorsque les chariots sont au repos.",
     "blueCartHelp": "Déplacez le chariot bleu sur le rail avec les flèches lorsque les chariots sont au repos.",

@@ -118,7 +118,6 @@
     }
   },
   "a11y": {
-    "cellPattern": "{{row}}, {{column}}",
     "cellValuePattern": "{{row}}, {{column}}: {{value}}",
     "redCartHelp": "Mueve el carrito rojo por el riel con las flechas cuando los carritos están en reposo.",
     "blueCartHelp": "Mueve el carrito azul por el riel con las flechas cuando los carritos están en reposo.",

@@ -118,7 +118,6 @@
     }
   },
   "a11y": {
-    "cellPattern": "{{row}}, {{column}}",
     "cellValuePattern": "{{row}}, {{column}}: {{value}}",
     "redCartHelp": "Move the red cart along the track with the arrow keys while the carts are at rest.",
     "blueCartHelp": "Move the blue cart along the track with the arrow keys while the carts are at rest.",

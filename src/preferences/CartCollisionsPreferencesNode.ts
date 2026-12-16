@@ -48,6 +48,7 @@ export class CartCollisionsPreferencesNode extends VBox {
       preferencesModel.rollingFrictionProperty,
       preferencesModel.rollingFrictionProperty.range,
       {
+        accessibleName: prefStrings.rollingFrictionStringProperty,
         delta: CART_COLLISIONS_PREFERENCES_NODE_SETTINGS.FRICTION_CONTROL_DELTA,
         titleNodeOptions: { font, fill },
         numberDisplayOptions: {

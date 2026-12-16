@@ -133,6 +133,7 @@ export class ExperimentControlPanel extends CartCollisionsPanel {
         model.pushSpeedProperty,
         model.pushSpeedProperty.range,
         {
+          accessibleName: labels.pushSpeedStringProperty,
           ...CART_COLLISIONS_NUMBER_CONTROL_OPTIONS,
           delta: EXPERIMENT_CONTROL_PANEL_SETTINGS.PUSH_SPEED_CONTROL_DELTA,
           titleNodeOptions: {

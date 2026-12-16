@@ -15,6 +15,7 @@ import { Experiment } from "../src/common/model/LabModel.js";
 import { LabNotebook, LabRow } from "../src/common/model/LabNotebook.js";
 import { Recording } from "../src/common/model/Recording.js";
 import { CartNode } from "../src/common/view/CartNode.js";
+import { FitPanel } from "../src/common/view/FitPanel.js";
 import { RecordControls } from "../src/common/view/RecordControls.js";
 import { TimeGraphNode } from "../src/common/view/TimeGraphNode.js";
 import { TrackTransform } from "../src/common/view/TrackTransform.js";
@@ -59,6 +60,11 @@ describeDisposalLeaks([
         positionProperty: cartPositionProperty,
       }),
     keepAlive: () => [cartPositionProperty, trackTransform],
+  },
+  {
+    name: "FitPanel",
+    create: () => new FitPanel(labModel, 320),
+    keepAlive: () => [labModel],
   },
   {
     name: "RecordControls",

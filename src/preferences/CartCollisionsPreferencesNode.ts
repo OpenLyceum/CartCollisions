@@ -6,6 +6,7 @@ import { CART_COLLISIONS_PREFERENCES_NODE_SETTINGS } from "../CartCollisionsCons
  * rolling friction, and whether the blue cart reports a reversed sign.
  */
 
+import { PatternStringProperty } from "scenerystack/axon";
 import { Text, VBox } from "scenerystack/scenery";
 import { NumberControl, PhetFont } from "scenerystack/scenery-phet";
 import { AquaRadioButtonGroup, Checkbox } from "scenerystack/sun";
@@ -29,12 +30,16 @@ export class CartCollisionsPreferencesNode extends VBox {
       fill,
     });
 
+    const sampleRateEntries = SAMPLE_RATES.map((rate) => ({
+      rate,
+      labelProperty: new PatternStringProperty(prefStrings.sampleRatePatternStringProperty, { value: rate }),
+    }));
     const sampleRateRadio = new AquaRadioButtonGroup<number>(
       preferencesModel.sampleRateProperty,
-      SAMPLE_RATES.map((rate) => ({
+      sampleRateEntries.map(({ rate, labelProperty }) => ({
         value: rate,
-        createNode: () => new Text(`${rate} Hz`, { font, fill }),
-        options: { accessibleName: `${rate} Hz` },
+        createNode: () => new Text(labelProperty, { font, fill }),
+        options: { accessibleName: labelProperty },
       })),
       {
         orientation: "horizontal",
@@ -80,6 +85,12 @@ export class CartCollisionsPreferencesNode extends VBox {
         frictionControl,
         reversedCheckbox,
       ],
+    });
+
+    this.disposeEmitter.addListener(() => {
+      for (const { labelProperty } of sampleRateEntries) {
+        labelProperty.dispose();
+      }
     });
   }
 }

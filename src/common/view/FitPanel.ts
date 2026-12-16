@@ -169,7 +169,12 @@ export class FitPanel extends CartCollisionsPanel {
       ],
     });
 
-    super(new VBox({ align: "left", spacing: FIT_PANEL_SETTINGS.CONTENT_SPACING, children: [title, grid, rowText] }), {
+    const content = new VBox({
+      align: "left",
+      spacing: FIT_PANEL_SETTINGS.CONTENT_SPACING,
+      children: [title, grid, rowText],
+    });
+    super(content, {
       minWidth: width,
       maxWidth: width,
     });
@@ -183,6 +188,7 @@ export class FitPanel extends CartCollisionsPanel {
       });
 
     this.disposeFitPanel = () => {
+      content.disposeSubtree();
       rowName.dispose();
       red.property.dispose();
       blue.property.dispose();
@@ -192,7 +198,7 @@ export class FitPanel extends CartCollisionsPanel {
   }
 
   public override dispose(): void {
-    this.disposeFitPanel();
     super.dispose();
+    this.disposeFitPanel();
   }
 }

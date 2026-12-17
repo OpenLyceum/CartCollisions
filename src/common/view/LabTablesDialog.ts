@@ -56,6 +56,10 @@ const isDerived = (column: ColumnId): column is DerivedColumn =>
 /** Header text without markup, for accessible names and the CSV. */
 const plainHeader = (header: string): string => header.replace(/<sub>(.*?)<\/sub>/g, "_$1");
 
+/**
+ * Editable or derived table cell button inside `LabTablesDialog`.
+ * @internal Exported for disposal leak tests (`tests/memory-leak.test.ts`); not part of the application API.
+ */
 export class TableCellNode extends RectangularPushButton {
   private readonly disposeTableCellNode: () => void;
 

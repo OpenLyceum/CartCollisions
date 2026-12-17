@@ -56,7 +56,7 @@ const isDerived = (column: ColumnId): column is DerivedColumn =>
 /** Header text without markup, for accessible names and the CSV. */
 const plainHeader = (header: string): string => header.replace(/<sub>(.*?)<\/sub>/g, "_$1");
 
-class TableCellNode extends RectangularPushButton {
+export class TableCellNode extends RectangularPushButton {
   private readonly disposeTableCellNode: () => void;
 
   public constructor(row: LabRow, column: ColumnId, notebook: LabNotebook, keypadDialog: KeypadDialog) {

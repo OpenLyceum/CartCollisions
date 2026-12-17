@@ -64,7 +64,7 @@ fits.
 
 ## Compliance carve-outs
 
-- `memory-leak:TableCellNode` — file-private class inside LabTablesDialog; not importable from the leak suite.
+None. This sim follows the template, the compliance audit and the skill probes without approved deviations.
 
 ## Design decisions
 

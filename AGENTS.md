@@ -64,9 +64,14 @@ fits.
 
 ## Compliance carve-outs
 
+- `memory-leak:TableCellNode` — file-private class inside LabTablesDialog; not importable from the leak suite.
+
+## Design decisions
+
+Deliberate departures from fleet conventions, kept here to explain them. No Baton check reads this section; exemptions a check needs stay under Compliance carve-outs.
+
 - `TimeModel` removed: the model keeps its own substep clock (the physics needs
   0.2 ms substeps and samples on that grid).
-- `memory-leak:TableCellNode` — file-private class inside LabTablesDialog; not importable from the leak suite.
 
 ## Testing
 

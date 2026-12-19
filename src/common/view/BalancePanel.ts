@@ -25,7 +25,7 @@ export class BalancePanel extends CartCollisionsPanel {
   public readonly sendButton: RectangularPushButton;
 
   public constructor(model: CartCollisionsModel) {
-    const labels = StringManager.getInstance().getLabels();
+    const labels = StringManager.getInstance().getLabelStrings();
 
     const reading = (cart: TReadOnlyProperty<string>, mass: TReadOnlyProperty<number>) =>
       new DerivedProperty([cart, mass, labels.massPatternStringProperty], (cartName, m, pattern) =>

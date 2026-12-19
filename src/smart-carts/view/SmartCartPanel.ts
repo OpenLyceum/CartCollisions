@@ -38,7 +38,7 @@ export class SmartCartPanel extends CartCollisionsPanel {
   public readonly changeSignCheckbox: Checkbox;
 
   public constructor(channel: SmartCartChannel, options: SmartCartPanelOptions) {
-    const labels = StringManager.getInstance().getLabels();
+    const labels = StringManager.getInstance().getLabelStrings();
     const innerWidth = options.width - 24;
 
     const statusProperty = new DerivedProperty(

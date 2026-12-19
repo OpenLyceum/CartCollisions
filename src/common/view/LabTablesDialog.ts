@@ -64,7 +64,7 @@ export class TableCellNode extends RectangularPushButton {
   private readonly disposeTableCellNode: () => void;
 
   public constructor(row: LabRow, column: ColumnId, notebook: LabNotebook, keypadDialog: KeypadDialog) {
-    const labels = StringManager.getInstance().getLabels();
+    const labels = StringManager.getInstance().getLabelStrings();
     const a11y = StringManager.getInstance().getA11yStrings();
     const valueProperty = row.cells[column];
     const quantity = quantityOf(column);
@@ -167,7 +167,7 @@ function createTable(
   notebook: LabNotebook,
   keypadDialog: KeypadDialog,
 ): Node {
-  const labels = StringManager.getInstance().getLabels();
+  const labels = StringManager.getInstance().getLabelStrings();
   const header = [
     new Text(labels.collisionTypeStringProperty, {
       font: HEADER_FONT,
@@ -207,7 +207,7 @@ function createTable(
 
 export class LabTablesDialog extends Dialog {
   public constructor(notebook: LabNotebook) {
-    const labels = StringManager.getInstance().getLabels();
+    const labels = StringManager.getInstance().getLabelStrings();
 
     const keypadDialog = new KeypadDialog({
       keypadLayout: Keypad.PositiveAndNegativeFloatingPointLayout,

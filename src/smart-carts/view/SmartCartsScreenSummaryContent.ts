@@ -17,7 +17,7 @@ export class SmartCartsScreenSummaryContent extends ScreenSummaryContent {
   public constructor(model: SmartCartsModel) {
     const strings = StringManager.getInstance().getSmartCartsA11yStrings();
     const a11y = StringManager.getInstance().getA11yStrings();
-    const labels = StringManager.getInstance().getLabels();
+    const labels = StringManager.getInstance().getLabelStrings();
 
     const describeCart = (channel: SmartCartChannel) =>
       new DerivedProperty(

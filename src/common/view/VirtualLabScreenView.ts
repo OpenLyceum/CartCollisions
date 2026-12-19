@@ -23,7 +23,7 @@ const TRACK_TOP: number = VIRTUAL_LAB_SCREEN_VIEW_SETTINGS.TRACK_TOP;
 export class VirtualLabScreenView extends LabScreenView {
   public constructor(model: CartCollisionsModel, options: LabScreenViewOptions) {
     super(model, options);
-    const labels = StringManager.getInstance().getLabels();
+    const labels = StringManager.getInstance().getLabelStrings();
     const a11y = StringManager.getInstance().getA11yStrings();
 
     const transform = new TrackTransform(

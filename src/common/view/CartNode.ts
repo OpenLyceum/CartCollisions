@@ -58,7 +58,7 @@ export class CartNode extends Node {
       lineWidth: 1,
       cornerRadius: CART_NODE_SETTINGS.BODY_CORNER_RADIUS,
     });
-    const label = new Text(StringManager.getInstance().getLabels().smartCartStringProperty, {
+    const label = new Text(StringManager.getInstance().getLabelStrings().smartCartStringProperty, {
       font: new PhetFont({ size: CART_NODE_SETTINGS.LABEL_FONT_SIZE, weight: "bold" }),
       fill: CartCollisionsColors.cartLabelColorProperty,
       centerX: 0,

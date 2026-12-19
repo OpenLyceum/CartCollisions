@@ -23,7 +23,7 @@ export class RecordControls extends HBox {
   private readonly disposeRecordControls: () => void;
 
   public constructor(model: TLabModel) {
-    const labels = StringManager.getInstance().getLabels();
+    const labels = StringManager.getInstance().getLabelStrings();
 
     const recordLabelProperty = new DerivedProperty(
       [model.isRecordingProperty, labels.recordStringProperty, labels.stopStringProperty],

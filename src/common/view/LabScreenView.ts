@@ -58,7 +58,7 @@ export class LabScreenView extends ScreenView {
 
   public constructor(labModel: TLabModel & { reset(): void }, options: LabScreenViewOptions) {
     super(options);
-    const labels = StringManager.getInstance().getLabels();
+    const labels = StringManager.getInstance().getLabelStrings();
 
     this.fitPanel = new FitPanel(labModel, GRAPH_WIDTH + GRAPH_LEFT - SCREEN_VIEW_MARGIN);
     this.graphNode = new TimeGraphNode(labModel.recording, labModel.graph, {

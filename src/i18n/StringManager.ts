@@ -91,11 +91,11 @@ export class StringManager {
   }
 
   /** Labels used across every screen. */
-  public getLabels() {
+  public getLabelStrings() {
     return stringProperties.labels;
   }
 
-  /** Accessibility strings shared by every screen. */
+  /** Accessibility strings for every screen, one group per screen key. */
   public getA11yStrings() {
     return stringProperties.a11y;
   }

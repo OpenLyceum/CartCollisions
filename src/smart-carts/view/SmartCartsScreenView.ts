@@ -29,7 +29,7 @@ const TITLE_FONT = new PhetFont({ size: SMART_CARTS_SCREEN_VIEW_SETTINGS.TITLE_F
 export class SmartCartsScreenView extends LabScreenView {
   public constructor(model: SmartCartsModel, options: ScreenViewOptions) {
     super(model, { ...options, screenSummaryContent: new SmartCartsScreenSummaryContent(model) });
-    const labels = StringManager.getInstance().getLabels();
+    const labels = StringManager.getInstance().getLabelStrings();
     const a11y = StringManager.getInstance().getA11yStrings();
 
     const status = getBluetoothStatus();

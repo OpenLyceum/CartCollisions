@@ -42,7 +42,7 @@ export class FitPanel extends CartCollisionsPanel {
   private readonly disposeFitPanel: () => void;
 
   public constructor(model: TLabModel, width: number) {
-    const labels = StringManager.getInstance().getLabels();
+    const labels = StringManager.getInstance().getLabelStrings();
     const a11y = StringManager.getInstance().getA11yStrings();
     const graph = model.graph;
 

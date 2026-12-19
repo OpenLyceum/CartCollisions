@@ -35,7 +35,7 @@ const label = (
 ) => new Text(string, { font: FONT, fill, maxWidth });
 
 export function createMassModeRadioButtons(property: Property<MassModeValue>) {
-  const labels = StringManager.getInstance().getLabels();
+  const labels = StringManager.getInstance().getLabelStrings();
   return new AquaRadioButtonGroup<MassModeValue>(
     property,
     [
@@ -63,7 +63,7 @@ export class ExperimentControlPanel extends CartCollisionsPanel {
   public readonly traversal: Node[];
 
   public constructor(model: CartCollisionsModel) {
-    const labels = StringManager.getInstance().getLabels();
+    const labels = StringManager.getInstance().getLabelStrings();
     const a11y = StringManager.getInstance().getA11yStrings();
 
     const massRadio = createMassModeRadioButtons(model.massModeProperty);

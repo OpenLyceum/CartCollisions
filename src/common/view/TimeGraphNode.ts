@@ -53,7 +53,7 @@ export class TimeGraphNode extends Node {
   private readonly disposeTimeGraphNode: () => void;
 
   public constructor(recording: Recording, graph: GraphState, options: TimeGraphNodeOptions) {
-    const labels = StringManager.getInstance().getLabels();
+    const labels = StringManager.getInstance().getLabelStrings();
     const a11y = StringManager.getInstance().getA11yStrings();
     const { viewWidth, viewHeight } = options;
 

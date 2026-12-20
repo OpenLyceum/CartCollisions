@@ -1,107 +1,59 @@
-# Cart Collisions — implementation notes
+# Cart Collisions — Implementation Notes
 
-## Shape
+See the [model](model.md) for the force laws, ideal comparisons and grading tolerances.
 
-```
-src/main.ts ── LabNotebook (one, shared) ── CartCollisionsPreferencesModel (one, shared)
-   │
-   ├─ src/explosions/          ExplosionsScreen, ExplosionsModel, ExplosionsScreenView, summary, keyboard help
-   ├─ src/inelastic/           InelasticScreen, InelasticModel, InelasticScreenView, summary, keyboard help
-   ├─ src/elastic/             ElasticScreen, ElasticModel, ElasticScreenView, summary, keyboard help
-   │     └─ all three wrap CartCollisionsModel(experiment) + VirtualLabScreenView ── LabScreenView
-   │
-   └─ src/smart-carts/         SmartCartsScreen, SmartCartsModel, SmartCartsScreenView,
-                               2 × SmartCartChannel(BluetoothSmartCart), smartCartStream,
-                               SmartCartDevice, bluetoothSupport, SmartCartPanel, summary, keyboard help
-                               └─ wraps LabScreenView
+## Architecture
 
-src/CartCollisionsConstants.ts  ranges, defaults, physics parameters, per-module layout settings
-src/CartCollisionsColors.ts     all ProfileColorProperty instances
-src/preferences/                cartCollisionsQueryParameters, PreferencesModel, PreferencesNode
-src/common/model/               collisionPhysics, CartCollisionsModel, Recording, GraphState,
-                                fitMath, labTables, LabNotebook, LabModel
-src/common/view/                LabScreenView, VirtualLabScreenView, TimeGraphNode (+ helpers),
-                                FitPanel, LabTablesDialog, labTablesCsv, TrackNode, CartNode, …
-```
+`src/main.ts` creates a shared `LabNotebook` and preferences. The three
+virtual screens configure `CartCollisionsModel` and `VirtualLabScreenView`
+by experiment. `SmartCartsModel` connects two independent `SmartCartChannel`
+instances. The `TLabModel` interface lets `LabScreenView` bind the same
+graph, fit panel, recording controls and tables to either kind of bench.
 
-`TLabModel` (`src/common/model/LabModel.ts`) is what every screen offers the shared
-view: a `Recording`, a `GraphState`, the notebook, the active table row, and
-record/stop/clear. `LabScreenView` builds the graph, the fit panel, the record
-controls, the Lab Tables dialog and Reset All from that alone, so the Smart Carts
-screen is the virtual screens with a different source — the same rule MotionSensor
-follows for its sensor screen, and for the same reason: a student who has done the
-virtual lab recognises the real one instantly.
+## Key design decisions
 
-## Time and sampling
+- Each bench owns a `Recording` and `GraphState`. Changing experiment or
+  mass mode selects a notebook row. Reset All leaves the shared tables
+  intact. The dialog has a separate clear action. `resetCarts()` preserves
+  the recording for analysis.
+- `src/common/model/labTables.ts` calculates from the row's measurements.
+  Keep the virtual model's true momentum and energy out of the grading
+  path so a real experiment gets the same check. `labTablesCsv.ts` exports
+  both tables together.
+- `CartCollisionsModel.step` caps a frame at 50 ms and rounds moving time
+  to whole 0.2 ms steps. At rest it advances the recording clock without
+  solving forces, preserving the flat baseline before a push. Recording
+  stops automatically at 10 s or, while moving, within 1 cm of an end stop.
+  The carts can continue moving after recording stops.
 
-`CartCollisionsModel.step` truncates a frame to 50 ms, splits it into 0.2 ms
-substeps, and samples on that grid whenever the next sample time is reached, so
-the sample interval is exact at any frame rate. When nothing moves it skips the
-physics but keeps sampling, so a recording started before the push shows the flat
-"before" segment students need for v_i = 0. `Recording.flush()` emits at most
-once per frame; the graph redraws from there.
+## Graph and accessibility
 
-Recording stops by itself after 10 s, or when a cart comes within 1 cm of an end
-stop — the handout's "stop recording before either cart reaches the end".
-
-## The graph
-
-`TimeGraphNode` (`src/common/view/TimeGraphNode.ts`) is written directly on bamboo rather than copied from
-MotionSensor's `ConfigurableGraph`: the x axis is always time, there are always
-two series, and the only gesture is the fit interval. Its internals are split across
-three helper modules:
-
-- `src/common/view/timeGraphAxes.ts` — axes, grid, zero line, and 1-2-5 tick spacing (`src/common/view/formatting.ts`).
-- `src/common/view/timeGraphPlotData.ts` — trace-to-dataset conversion and visible y-extent calculation (with a per-quantity minimum span so a cart at rest is not magnified into encoder noise).
-- `src/common/view/fitIntervalGestures.ts` — plot sweep drag plus keyboard-accessible `RichDragListener` handles for the fit-interval edges (`←`/`→`, `Shift` for fine steps).
-
-`GraphState.fitResultsProperty` recomputes both fits when the interval, the
-quantity, or the recording changes (a revision counter bumped by the recording's
-emitter).
-
-## The tables
-
-`LabNotebook` holds a `Property<number | null>` per cell. Formulas and tolerance
-live in pure `src/common/model/labTables.ts`; `LabTablesDialog` only draws, and
-CSV export lives in `src/common/view/labTablesCsv.ts`. Each cell's colour and
-"expected" line depend on every cell of its row, because the expected value of a
-calculated cell is computed from that row's measurements. One `KeypadDialog` is
-shared by every cell of a dialog.
+`Recording.flush()` batches sample notifications. `GraphState.fitResultsProperty`
+depends on a recording revision, the selected quantity and both interval
+edges. Fit each trace on its own timestamps. `TimeGraphNode` uses a common
+time axis and a minimum vertical span so encoder noise cannot fill the graph.
+A pointer sweep sets the interval. Cart and interval handles support left
+and right arrows with Shift for finer steps. Finishing an interval edit
+queues `FitPanel.describeFits()` for both carts.
 
 ## Smart Carts
 
-### Library
-
 The link uses [`pasco-ble`](https://www.npmjs.com/package/pasco-ble)
 (OpenPhysics/pascoTS), which knows the Smart Cart's datasheets — Position
-(RotaryPos, sensor 2027) and Force (sensor 2025). It pulls in mathjs, so it is
-loaded with a dynamic `import()`: Vite splits it into its own chunk, the three
-virtual screens never download it, and `SmartCartsModel` starts the import as
-soon as it is built (when Web Bluetooth exists), so it is ready before the
-student clicks *Connect*. Chrome's user activation lasts a few seconds, so the
-picker still opens after that `await`.
+(RotaryPos, sensor 2027) and Force (sensor 2025). The adapter preloads
+the library when the hardware model is created with Bluetooth available.
+`BluetoothSmartCart` subclasses `PASCOBLEDevice`. Before changing the
+0.3.70 pin check `_sensorManager.state.getChannels()`, `_protocol.sendAck()`
+and `_handleNotification()` against the new release. The
+[Backward Acceleration adapter](https://github.com/OpenLyceum/BackwardAcceleration/blob/main/src/smart-cart/model/BluetoothSmartCart.ts)
+is a separate copy.
 
-The streaming subclass (`src/smart-carts/model/BluetoothSmartCart.ts`) uses
-typed protected members of `PASCOBLEDevice` (`_sensorManager.state.getChannels()`,
-`_protocol.sendAck()`, and `_handleNotification()`). That is why `pasco-ble` is
-pinned to exactly `0.3.70`: check those members still exist before bumping it.
-Keep its protocol logic aligned with its twin in sibling sim
-`BackwardAcceleration` (`src/smart-cart/model/BluetoothSmartCart.ts` in that
-repo).
+One-shot encoder reads on two ME-1240 carts returned fixed raw values
+of 0 and 32 625 even when the carts moved. These are observed failure
+signatures from the two devices, with no calibration uncertainty assigned.
+Summing them as displacements produces a stationary or drifting trace.
 
-### Streaming, not polling
-
-pasco-ble only offers one-shot reads, and **a one-shot read of the Smart Cart's
-position sensor carries no live encoder count**. Tested with two ME-1240 carts, one
-answered 0 however far it rolled, and the other a constant 32 625. pasco-ble then
-added that value to "Position" on every read, reaching thousands of metres while
-the cart sat still. The encoder only reports when the cart samples on its own
-clock, which is how PASCO's software reads it.
-
-So `BluetoothSmartCart` subclasses the library's device class at load time. It
-keeps the library's connection, sensor discovery and command writes, and does the
-sampling itself (protocol in `smartCartStream.ts`, the same commands MotionSensor
-uses for the PS-3219):
+The local stream in `smartCartStream.ts` uses the cart's periodic sampler.
 
 1. Stop any sampler left running, then send each channel's service
    `[0x01, period µs (u32 LE), 0, 0]`.
@@ -113,57 +65,28 @@ uses for the PS-3219):
    periodic packets are not passed on to pasco-ble, which would also decode them
    and acknowledge with a one-byte packet.
 
-Samples are timed on the cart's clock (index × period), offset to the host time
-sampling began, so each cart's trace is evenly spaced. The two carts start a few
-milliseconds apart; that offset is the only timing error between them. The default
-period is 20 ms (50 Hz); `?smartCartPeriod=` changes it. `?showDiagnostics`
-(or `?showDiagnostics=true`; `?showDiagnostics=false` disables it) shows the
-summed counts, packets received, packets missed (from gaps in the sequence
-numbers) and the sample rate.
+Either connected channel enables Record. The model zeroes both, subtracts
+a common host start time and discards samples preceding it. Each decoder
+uses its own stream start plus sample index times period. Sequence gaps
+increment the missed-packet count without reconstructing missing time or
+distance. Do not assume synchronized clocks. Position is required, force
+optional. `SmartCartChannel.accept` subtracts zero before applying the sign
+to position and forwards force unchanged.
 
-### Zero and sign
+## Configuration
 
-Recording zeroes both carts where they stand (Capstone's default). *Change sign*
-is applied on the host; both live in `SmartCartChannel`, in that order, so an
-offset captured with the sign flipped still zeroes where the cart stood.
+`sampleRate` (50, 100 or 250 Hz, default 100), `rollingFriction` (0–0.02,
+default 0.002) and `blueCartReversed` (default true) configure the virtual
+bench. `smartCartPeriod` sets the hardware period (2–1000 ms, default 20).
+`?showDiagnostics` exposes counts, packet loss and sample rate.
 
-### Errors
+## Testing
 
-`connect()` never rejects: outcomes land on `connectionStateProperty` and
-`errorMessageProperty`. A cancelled picker returns to *Not connected* silently.
-Five failed reads in a row, or the cart dropping the link, disconnect the channel
-and say so in its panel.
-
-### Testing without hardware
-
-`TSmartCartDevice` (`src/smart-carts/model/SmartCartDevice.ts`) is the seam;
-`tests/helpers/FakeSmartCart.ts` implements it. The headless fuzz browser has no
-Web Bluetooth, so the Connect buttons are disabled there and the screen shows
-the unsupported-browser message.
-
-## Preferences & query parameters
-
-Declared in `src/preferences/cartCollisionsQueryParameters.ts` and surfaced in
-`src/preferences/CartCollisionsPreferencesModel.ts` / `CartCollisionsPreferencesNode.ts`:
-
-| Parameter | Effect |
-|---|---|
-| `?sampleRate=100` | Virtual cart sample rate in Hz (`50`, `100`, or `250`) |
-| `?rollingFriction=0.002` | Virtual track rolling-friction coefficient (`0` = frictionless) |
-| `?blueCartReversed=true` | Whether the virtual blue cart starts with reversed sign |
-| `?smartCartPeriod=20` | Real Smart Cart sampling period in ms (`2` to `1000`) |
-| `?showDiagnostics` | Show Smart Cart stream diagnostics (`?showDiagnostics` or `?showDiagnostics=true` enables; `?showDiagnostics=false` disables) |
-
-## Disposal & testing
-
-- `pdomOrder` is set on wrapper nodes in `LabScreenView` rather than directly on `ScreenView`.
-- Unit & leak tests (`npm test`, Vitest): `tests/collisionPhysics.test.ts`,
-  `tests/CartCollisionsModel.test.ts`, `tests/fitMath.test.ts`,
-  `tests/labTables.test.ts`, `tests/SmartCartChannel.test.ts`,
-  `tests/smartCartStream.test.ts`, and `tests/memory-leak.test.ts` (covers
-  `Recording`, `GraphState`, `LabNotebook`, `LabRow`, `SmartCartChannel`,
-  `CartNode`, `RecordControls`, and `TimeGraphNode`).
-- Soak, fuzz & architecture suites: `tests/soak/headless.soak.ts` and
-  `tests/soak/browser.spec.ts` (`npm run test:soak`), `tests/fuzz/fuzz.spec.ts`
-  (`npm run test:fuzz`), and `tests/architecture.node-test.ts` /
-  `tests/biome-plugins.node-test.ts` (`npm run test:architecture`).
+`tests/collisionPhysics.test.ts` isolates the three interactions with
+friction off and checks stopping separately. `tests/CartCollisionsModel.test.ts`
+covers sampling, reversed blue position, fitted velocities and auto-stop.
+`tests/fitMath.test.ts` and `tests/labTables.test.ts` check interval selection,
+uncertainty, calculations and export. `tests/smartCartStream.test.ts` exercises
+packet decoding and sequence wrap. `tests/SmartCartChannel.test.ts` checks
+stream and polling paths with fake devices. On real carts, roll each one
+separately and check zero, direction and packet loss before comparing peaks.

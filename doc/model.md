@@ -1,77 +1,101 @@
-# Cart Collisions — model
+# Cart Collisions — Model
 
-## The apparatus
+See the [implementation notes](implementation-notes.md) for acquisition, fitting and table state.
 
-Two PASCO ME-1240 Smart Carts on a 1.2 m track between two end stops. Positions
-are measured along the track from the left stop, positive to the right; the red
-cart is always on the left. Each cart is 0.17 m long and about 0.25 kg; a mass
-bar is about 0.25 kg. Each cart and bar is drawn once per session within ±4 g of
-nominal, so the balance never reads a perfectly round number and "equal" masses
-differ by a few grams, as on a real bench.
+## Overview
+
+**Explosions** releases a spring plunger. **Inelastic** joins carts with
+Velcro and **Elastic** uses repelling magnets. **Smart Carts** records one
+or two real PASCO ME-1240 carts over Bluetooth. Students measure velocities
+before and after each interaction and compare momentum and kinetic energy
+in six shared table rows, one per interaction and mass combination.
+
+## Virtual apparatus
+
+Positions increase to the right along a 1.2 m track. The red cart is on the
+left. Each cart is 0.17 m long. Each virtual bench draws fixed masses for
+its carts and bars within ±4 g of 0.25 kg apiece. Equal mass starts with
+empty carts. Unequal mass adds two bars to blue.
+
+In collision runs the centres start at 0.20 m and 0.65 m. A push sets
+red's speed to 0.1–1.0 m/s (default 0.4 m/s). In explosions the carts
+start touching at track centre. The three latch settings correspond to
+1, 2 and 3 cm of compression, initially 2 cm.
 
 ## Interactions
 
-Every interaction is a force, integrated with semi-implicit Euler at 0.2 ms
-substeps (`collisionPhysics.ts`). The gap between the facing bumpers is
-`d = x_blue − x_red − L`. Each force between the carts acts equal and opposite,
-so total momentum is conserved to rounding whenever friction and the end stops do
-not act — the tests check it to 1e-6.
+Let $d=x_b-x_r-0.17$ m be the gap, $q=\max(d,0)$ and $w=v_r-v_b$
+the closing speed. The following forces act on blue in newtons, using
+metres and seconds. Red feels the opposite force.
 
-| Bumper | Force on the blue cart (red feels the opposite) | Energy |
-|---|---|---|
-| Magnets (elastic) | K (1/(d+d₀)² − 1/(d_c+d₀)²) for d < d_c; K = 3×10⁻⁴ N·m², d₀ = 5 mm, d_c = 8 cm | Conservative: kinetic energy returns to its initial value |
-| Velcro (completely inelastic) | Grabs when d ≤ 1 mm while closing; thereafter −k d + c (v_r − v_b), k = 3000 N/m, c = 35 N·s/m (near critical) | The relative motion is damped out: the carts lose the fraction m_b/(m_r+m_b) of their kinetic energy when the blue cart starts at rest |
-| Plunger (explosion) | Once triggered, k_p (x_p − d) while d < x_p; k_p = 200 N/m, x_p = 1, 2 or 3 cm for positions 1–3 | Releases ½ k_p x_p² (0.04 J at position 2) into kinetic energy |
-| Bare contact (all) | k_c (−d) + c_c (v_r − v_b) while pressing, d < 0; k_c = 8000 N/m | Lossy, like plastic on plastic |
+| Interaction | Force on blue |
+|---|---|
+| Magnets for $d<0.08$ m | $3\times10^{-4}[(q+0.005)^{-2}-(0.085)^{-2}]$ |
+| Velcro after engagement | $-3000d+35w$ |
+| Released plunger of extension $x_p$ while $d<x_p$ | $200(x_p-q)$ |
+| Additional contact for overlapping, unlatched carts | $\max(0,-8000d+6w)$ |
 
-End stops are the same stiff, more heavily damped contact. Rolling friction
-(default μ = 0.002) decelerates each moving cart by μg and never reverses it.
+Velcro engages when the carts close to within 1 mm and replaces the bare
+contact law. End stops use damped contact. Semi-implicit Euler advances
+velocity before position in 0.2 ms steps. Rolling resistance reduces speed
+by up to $\mu g\Delta t$ each step, with $g=9.81$ m/s² and $\mu$ adjustable
+from 0 to 0.02 (default 0.002).
 
-With the magnets the velocities change over roughly 50–100 ms, with Velcro over
-about 20 ms, and the plunger pushes for about 50 ms: long enough to see on a
-100 Hz graph, which is why the fit interval must avoid the collision itself.
+## Ideal comparisons
 
-### Results the tests pin
+For red approaching at speed $v$ and blue at rest, let $M=m_r+m_b$.
+In the absence of external forces, an elastic collision gives
+$v'_r=(m_r-m_b)v/M$ and $v'_b=2m_r v/M$. Sticking gives both carts
+$v'=m_r v/M$ and removes the fraction $m_b/M$ of the initial kinetic energy.
+An explosion from rest preserves zero total momentum. The spring initially
+stores $\tfrac12 k x_p^2$, or 0.04 J at the default setting ($k=200$ N/m).
 
-- Elastic, blue at rest: v_r′ = (m_r − m_b)/(m_r + m_b) · v, v_b′ = 2m_r/(m_r + m_b) · v.
-- Velcro, blue at rest: v′ = m_r v/(m_r + m_b), kinetic energy lost = m_b/(m_r + m_b).
-- Explosion from rest: m_r v_r′ + m_b v_b′ = 0 and the carts gain ½ k_p x_p².
+## What the graphs measure
 
-## What a Smart Cart reports
+Record zeroes wheel travel. Virtual positions are rounded to encoder counts
+of 0.09895 m / 816 (about 0.121 mm) at 50, 100 or 250 Hz, initially 100 Hz.
+The blue cart faces left by default. Use Change Sign to put both positions
+in a common frame before combining velocities. On both screens velocity
+comes from a centred five-sample least-squares slope, moved inward at the
+ends and shortened if necessary.
 
-A Smart Cart measures its own wheel travel, not where it is on the track. The
-virtual cart reproduces that:
+Virtual force is the interaction between carts in each selected frame.
+On hardware the position sign switch leaves the force channel unchanged.
+Hardware defaults to 50 Hz. Each position sample takes the most recent
+available force, so a short peak may be missed or repeated.
 
-1. **Zero at start.** Position is the displacement since recording began.
-2. **Encoder counts.** It is rounded to whole steps of 0.09895 m / 816 counts
-   ≈ 0.121 mm — the RotaryPos parameters of PASCO sensor 2027.
-3. **Sign.** Positive is the way the cart faces. The blue cart faces the red one,
-   so by default it reports the opposite of the track's sign. *Change sign* flips
-   either cart, as in Capstone's Smart Cart Position Sensor settings.
-4. **Samples** are taken on the substep grid at 50, 100 or 250 Hz.
-5. **Force** is the load cell behind the bumper: the interaction force on that
-   cart, in the cart's own sign convention.
+## Fits and tables
 
-Velocity is not reported separately: it is derived from position with a centred
-five-sample least-squares window, for virtual and real carts alike.
-
-## The fit
-
-`fitLine` fits y = a t + b by ordinary least squares to the samples inside the
-shaded interval and reports the slope's standard error,
-σ_a = √(Σr²/(n−2) / Σ(t − t̄)²). On the position graph the slope is the velocity;
-on the velocity graph the interval's mean is offered instead. Either can be sent
-to Table 1, rounded to 1 mm/s.
-
-## The tables
+The shaded interval includes both endpoints. A line $y=at+b$ needs at
+least two distinct sample times. The position slope gives velocity. For
+$n>2$ the reported slope standard error is
+$\sqrt{\sum r_i^2/[(n-2)\sum(t_i-\bar t)^2]}$ for residuals $r_i$.
+With two points the display uses zero, though the scatter cannot be
+estimated. Velocity and force plots report interval means. A position
+slope or mean velocity can be sent to Table 1 rounded to 0.001 m/s.
 
 For each run, from Table 1's measured masses and velocities:
 
 - Δv = v_f − v_i, Δp = m Δv for each cart (eq. 1).
 - E = ½ m v² for each cart before and after (eq. 3).
 - E_f − E_i is the change in the total, and (E_f − E_i)/E_i is given in percent.
-  It is undefined when E_i = 0 — every explosion — and the cell expects nothing.
+  The percentage stays blank for |E_i| below 10⁻¹² J, including a launch from rest.
 
 A typed value is marked correct when it is within 2 % of the expected value or a
-small absolute floor (1 mm/s, 0.001 kg·m/s, 0.5 mJ, 1 percentage point), which
+small absolute floor (2 mm/s, 0.001 kg·m/s, 0.5 mJ, 1 percentage point), which
 allows for rounding the inputs to three figures.
+
+## Simplifications and assumptions
+
+The bumper laws approximate finite interactions. The ideal comparisons
+assume no friction, stop impulse or unintended hard contact. A fit across
+the interaction mixes changing velocities. The tables check arithmetic
+against the entered measurements, so an inconsistent choice of signs can
+still pass the calculation check.
+
+## References
+
+- [Apparatus and force constants](../src/CartCollisionsConstants.ts) specify
+  the virtual ME-1240 and mass bars.
+- The [Smart Cart decoder](../src/smart-carts/model/smartCartStream.ts)
+  records the PASCO encoder and force conversion assumptions.

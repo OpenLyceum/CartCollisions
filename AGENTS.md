@@ -64,7 +64,7 @@ fits.
 
 ## Compliance carve-outs
 
-None. This sim follows the template, the compliance audit and the skill probes without approved deviations.
+- `pasco-ble`: the Smart Carts screen reads PASCO Smart Carts over Web Bluetooth; imported lazily by `BluetoothSmartCart.ts`.
 
 ## Design decisions
 

@@ -66,8 +66,12 @@ export const CONTACT_DAMPING = 6;
  * Strength of the magnetic bumpers, in N·m² — the repulsion is
  * K (1/(d+d₀)² − 1/(d_c+d₀)²) for a gap d below the cutoff d_c. The constant shift
  * makes the force (and the potential) vanish smoothly at the cutoff.
+ *
+ * Strong enough that the bumpers never touch, even at MAX_PUSH_SPEED with the
+ * heaviest carts: touching goes through the lossy plastic contact, which would make
+ * an "elastic" collision lose energy.
  */
-export const MAGNET_STRENGTH = 3e-4;
+export const MAGNET_STRENGTH = 5.5e-4;
 
 /** Softening length d₀ of the magnetic repulsion, in m. */
 export const MAGNET_SOFTENING = 0.005;
@@ -136,6 +140,12 @@ export const MAX_RECORDING_TIME = 10;
  * the handout's "stop recording before either cart reaches the end of the track".
  */
 export const END_STOP_MARGIN = 0.01;
+
+/**
+ * Closest a loaded explosion pair can be dragged to an end stop, in m. Without this
+ * run-out the outer cart would hit the stop as it launched, leaving nothing to fit.
+ */
+export const LAUNCH_CLEARANCE = 0.1;
 
 /** How often a device that cannot stream is polled, in ms (test fakes only). */
 export const HARDWARE_POLL_INTERVAL_MS = 20;
@@ -222,6 +232,11 @@ export const GRAPH_STATE_SETTINGS = {
 export const LAB_TABLES_SETTINGS = {
   /** Smallest initial energy for calculating a percentage change (J). */
   MIN_INITIAL_ENERGY: 1e-12,
+  /**
+   * Smallest initial-to-final energy ratio for calculating a percentage change (dimensionless).
+   * Below it the "initial" energy is only the noise in a resting cart's fit.
+   */
+  MIN_INITIAL_ENERGY_FRACTION: 0.1,
   /** Relative tolerance for a calculated cell — allows for rounding the inputs to 3 figures. */
   RELATIVE_TOLERANCE: 0.02,
 } as const;
@@ -385,6 +400,11 @@ export const TIME_GRAPH_NODE_SETTINGS = {
   HANDLE_LINE_WIDTH: 2,
   HANDLE_RADIUS: 6,
   HANDLE_Y: 4,
+  HANDLE_DRAG_DELTA: 10, // px per key press
+  HANDLE_SHIFT_DRAG_DELTA: 1, // px per key press
+  /** Time between steps while an arrow key is held on a fit handle (ms). */
+  HANDLE_HOLD_INTERVAL_MS: 100,
+  FIT_TIME_DECIMALS: 2, // digits
   RADIO_LABEL_MAX_WIDTH: 90,
   QUANTITY_RADIO_BUTTONS_SPACING: 14,
   QUANTITY_RADIO_BUTTONS_RADIUS: 6,
@@ -468,6 +488,8 @@ export const SMART_CART_STREAM_SETTINGS = {
   STREAM_SEQUENCE_MODULUS: 0x20,
   /** Acknowledge every this many packets, or the cart stops sending. */
   STREAM_ACK_INTERVAL: 8,
+  /** Recent packets whose delivery delay is compared when realigning a cart's clock (packets). */
+  CLOCK_DELAY_WINDOW: 16,
 } as const;
 
 /** Settings for smart-carts/view/SmartCartPanel.ts. Layout lengths are in px; counts and ratios are dimensionless. */

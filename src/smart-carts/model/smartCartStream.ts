@@ -99,30 +99,40 @@ export function forceSamples(data: readonly number[]): number[] {
  * Turns a stream of position packets into timestamped positions. Positions are
  * the running sum of count changes since streaming began; times are sample index
  * × period on the cart's own clock, offset to the host time streaming started.
+ *
+ * Lost packets still took time, so the index skips the samples they held, assuming
+ * they were as full as the packet that follows. Their count changes are gone for good.
+ * The five-bit sequence hides a loss of 32 packets or more; `realign` corrects that.
  */
 export class PositionStreamDecoder {
   private counts = 0;
   private sampleIndex = 0;
   private lastSequence: number | null = null;
+  /** Arrival time minus sample time for the latest packets, in ms. */
+  private recentDelays: number[] = [];
   /** Packets the sequence numbers say never arrived. */
   public missedPackets = 0;
 
   private readonly periodMs: number;
-  private readonly startTimeMs: number;
+  private startTimeMs: number;
 
   public constructor(periodMs: number, startTimeMs: number) {
     this.periodMs = periodMs;
     this.startTimeMs = startTimeMs;
   }
 
-  public decode(data: readonly number[]): { timeMs: number; position: number }[] {
+  /** `arrivalTimeMs` is the host time the packet was received. */
+  public decode(data: readonly number[], arrivalTimeMs: number): { timeMs: number; position: number }[] {
     const sequence = data[0] ?? 0;
+    const changes = positionCountChanges(data);
     if (this.lastSequence !== null) {
       const expected = (this.lastSequence + 1) % STREAM_SEQUENCE_MODULUS;
-      this.missedPackets += (sequence - expected + STREAM_SEQUENCE_MODULUS) % STREAM_SEQUENCE_MODULUS;
+      const missed = (sequence - expected + STREAM_SEQUENCE_MODULUS) % STREAM_SEQUENCE_MODULUS;
+      this.missedPackets += missed;
+      this.sampleIndex += missed * changes.length;
     }
     this.lastSequence = sequence;
-    return positionCountChanges(data).map((change) => {
+    const samples = changes.map((change) => {
       this.counts += change;
       const sample = {
         timeMs: this.startTimeMs + this.sampleIndex * this.periodMs,
@@ -131,6 +141,26 @@ export class PositionStreamDecoder {
       this.sampleIndex++;
       return sample;
     });
+    const last = samples.at(-1);
+    if (last !== undefined) {
+      this.recentDelays.push(arrivalTimeMs - last.timeMs);
+      if (this.recentDelays.length > SMART_CART_STREAM_SETTINGS.CLOCK_DELAY_WINDOW) {
+        this.recentDelays.shift();
+      }
+    }
+    return samples;
+  }
+
+  /**
+   * Shifts later sample times so the promptest recent packet arrived the moment it was
+   * sampled. Taking the smallest delay ignores packets that Bluetooth held up.
+   */
+  public realign(): void {
+    if (this.recentDelays.length > 0) {
+      const shift = Math.min(...this.recentDelays);
+      this.startTimeMs += shift;
+      this.recentDelays = this.recentDelays.map((delay) => delay - shift);
+    }
   }
 
   public get totalCounts(): number {

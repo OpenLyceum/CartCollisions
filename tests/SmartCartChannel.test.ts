@@ -34,6 +34,18 @@ describe("SmartCartChannel", () => {
     channel.dispose();
   });
 
+  it("releases the cart when it connects but cannot start streaming", async () => {
+    const device = new FakeSmartCart();
+    Object.assign(device, { startStreaming: () => Promise.reject(new Error("no position sensor")) });
+    const channel = new SmartCartChannel(device, () => 0, 1);
+    await channel.connect();
+    expect(device.connected).toBe(false);
+    expect(channel.connectionStateProperty.value).toBe(ConnectionState.DISCONNECTED);
+    expect(channel.deviceNameProperty.value).toBeNull();
+    expect(channel.errorMessageProperty.value).toBe("no position sensor");
+    channel.dispose();
+  });
+
   it("streams from a device that can, starting at zero on connect", async () => {
     const device = new FakeSmartCart();
     let emit: ((sample: { timeMs: number; position: number; force: number }) => void) | null = null;

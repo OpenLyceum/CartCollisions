@@ -5,7 +5,7 @@
  * or Smart Cart — offers the graph, the record controls and the lab tables.
  */
 
-import type { TReadOnlyProperty } from "scenerystack/axon";
+import type { TReadOnlyEmitter, TReadOnlyProperty } from "scenerystack/axon";
 import type { GraphState } from "./GraphState.js";
 import type { LabNotebook } from "./LabNotebook.js";
 import type { RowId } from "./labTables.js";
@@ -37,10 +37,15 @@ export interface TLabModel {
   readonly recording: Recording;
   readonly graph: GraphState;
   readonly notebook: LabNotebook;
+  /** The row for the bench as it is set up now. */
   readonly activeRowProperty: TReadOnlyProperty<RowId>;
+  /** The row the fits fill: that of the run on the graph, which may predate a change of setup. */
+  readonly fitRowProperty: TReadOnlyProperty<RowId>;
   readonly isRecordingProperty: TReadOnlyProperty<boolean>;
   /** False while recording is impossible (e.g. no Smart Cart connected). */
   readonly canRecordProperty: TReadOnlyProperty<boolean>;
+  /** Emits when a recording ends without the student stopping it. */
+  readonly autoStoppedEmitter: TReadOnlyEmitter;
   /** Whether the source reports force, so the graph can offer it. */
   readonly measuresForce: boolean;
   record(): void;

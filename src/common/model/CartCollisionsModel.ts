@@ -19,7 +19,14 @@ import { CART_COLLISIONS_MODEL_SETTINGS } from "../../CartCollisionsConstants.js
  * substep grid at the chosen sample rate, so the sample interval is exact.
  */
 
-import { BooleanProperty, DerivedProperty, NumberProperty, Property, type TReadOnlyProperty } from "scenerystack/axon";
+import {
+  BooleanProperty,
+  DerivedProperty,
+  Emitter,
+  NumberProperty,
+  Property,
+  type TReadOnlyProperty,
+} from "scenerystack/axon";
 import { dotRandom, Range, roundSymmetric } from "scenerystack/dot";
 import type { TModel } from "scenerystack/joist";
 import {
@@ -30,6 +37,8 @@ import {
   DEFAULT_PUSH_SPEED,
   ENCODER_RESOLUTION,
   END_STOP_MARGIN,
+  LAUNCH_CLEARANCE,
+  MAGNET_CUTOFF,
   MASS_TOLERANCE,
   MAX_PUSH_SPEED,
   MAX_RECORDING_TIME,
@@ -42,6 +51,7 @@ import {
   TRACK_CENTER,
   TRACK_LENGTH,
   UNEQUAL_MASS_BAR_COUNT,
+  VELCRO_ENGAGE_GAP,
 } from "../../CartCollisionsConstants.js";
 import CartCollisionsNamespace from "../../CartCollisionsNamespace.js";
 import type { CartCollisionsPreferencesModel } from "../../preferences/CartCollisionsPreferencesModel.js";
@@ -121,6 +131,11 @@ export class CartCollisionsModel implements TModel, TLabModel {
   public readonly isRecordingProperty: TReadOnlyProperty<boolean> = this.isRecordingWritable;
   public readonly canRecordProperty: TReadOnlyProperty<boolean> = new BooleanProperty(true);
   public readonly activeRowProperty: TReadOnlyProperty<RowId>;
+  public readonly fitRowProperty: TReadOnlyProperty<RowId>;
+  public readonly autoStoppedEmitter = new Emitter();
+
+  /** The row the run on the graph belongs to, or null when nothing has been recorded. */
+  private readonly recordedRowProperty = new Property<RowId | null>(null);
 
   /** True while any cart moves or the plunger is pushing. */
   public readonly isMovingProperty = new BooleanProperty(false);
@@ -160,6 +175,10 @@ export class CartCollisionsModel implements TModel, TLabModel {
       (bars) => this.blueCartMass + this.barMasses.slice(0, bars).reduce((sum, m) => sum + m, 0),
     );
     this.activeRowProperty = new DerivedProperty([this.massModeProperty], (mode) => rowFor(experiment, mode));
+    this.fitRowProperty = new DerivedProperty(
+      [this.recordedRowProperty, this.activeRowProperty],
+      (recorded, active) => recorded ?? active,
+    );
 
     const [redStart, blueStart] = this.startPositions();
     const positionRange = new Range(CART_LENGTH / 2, TRACK_LENGTH - CART_LENGTH / 2);
@@ -210,7 +229,8 @@ export class CartCollisionsModel implements TModel, TLabModel {
   /** Clears the graph and starts recording, zeroing each cart's encoder where it stands. */
   public record(): void {
     this.recording.clear();
-    this.graph.zoomAll();
+    this.graph.prepareForRun();
+    this.recordedRowProperty.value = this.activeRowProperty.value;
     this.recordingTime = 0;
     this.nextSampleTime = 0;
     this.redZero = this.state.xRed;
@@ -220,12 +240,23 @@ export class CartCollisionsModel implements TModel, TLabModel {
   }
 
   public stop(): void {
-    this.isRecordingWritable.value = false;
+    if (this.isRecordingWritable.value) {
+      this.isRecordingWritable.value = false;
+      this.recording.flush();
+      this.graph.bringIntervalIntoView();
+    }
+  }
+
+  /** Ends a recording the student did not stop themselves. */
+  private autoStop(): void {
+    this.stop();
+    this.autoStoppedEmitter.emit();
   }
 
   public clear(): void {
     this.stop();
     this.recording.clear();
+    this.recordedRowProperty.value = null;
     this.graph.reset();
   }
 
@@ -266,24 +297,42 @@ export class CartCollisionsModel implements TModel, TLabModel {
 
   /**
    * Moves a resting cart by hand, without passing through the other cart or a stop.
-   * In an explosion the carts sit together, so they move as a pair.
+   * In an explosion the carts sit together, so they move as a pair. Magnets push back
+   * inside their range, so on Elastic the carts stay that far apart. Pulling stuck
+   * carts apart peels the Velcro.
    */
   public dragCart(cart: "red" | "blue", position: number): void {
     if (this.isMovingProperty.value) {
       return;
     }
     const half = CART_LENGTH / 2;
+    const spacing = CART_LENGTH + (this.bumper === Bumper.MAGNET ? MAGNET_CUTOFF : 0);
     if (this.experiment === Experiment.EXPLOSION && !this.state.plungerReleased) {
       const centre = cart === "red" ? position + half : position - half;
-      const clamped = Math.min(Math.max(centre, CART_LENGTH), TRACK_LENGTH - CART_LENGTH);
+      const reach = CART_LENGTH + LAUNCH_CLEARANCE;
+      const clamped = Math.min(Math.max(centre, reach), TRACK_LENGTH - reach);
       this.state.xRed = clamped - half;
       this.state.xBlue = clamped + half;
     } else if (cart === "red") {
-      this.state.xRed = Math.min(Math.max(position, half), this.state.xBlue - CART_LENGTH);
+      this.state.xRed = Math.max(Math.min(position, this.state.xBlue - spacing), half);
     } else {
-      this.state.xBlue = Math.max(Math.min(position, TRACK_LENGTH - half), this.state.xRed + CART_LENGTH);
+      this.state.xBlue = Math.min(Math.max(position, this.state.xRed + spacing), TRACK_LENGTH - half);
+    }
+    if (this.state.stuck) {
+      this.settleVelcro(cart);
     }
     this.syncProperties();
+  }
+
+  /** After a drag: carts still within the Velcro's reach close up, otherwise the joint lets go. */
+  private settleVelcro(cart: "red" | "blue"): void {
+    if (this.state.xBlue - this.state.xRed - CART_LENGTH > VELCRO_ENGAGE_GAP) {
+      this.state.stuck = false;
+    } else if (cart === "red") {
+      this.state.xRed = this.state.xBlue - CART_LENGTH;
+    } else {
+      this.state.xBlue = this.state.xRed + CART_LENGTH;
+    }
   }
 
   // ── Time ────────────────────────────────────────────────────────────────────
@@ -302,7 +351,7 @@ export class CartCollisionsModel implements TModel, TLabModel {
             this.takeSample(forces.onBlue);
           }
           if (this.shouldAutoStop()) {
-            this.stop();
+            this.autoStop();
           }
         }
       }
@@ -320,7 +369,7 @@ export class CartCollisionsModel implements TModel, TLabModel {
       }
       this.recordingTime = end;
       if (this.recordingTime >= MAX_RECORDING_TIME) {
-        this.stop();
+        this.autoStop();
       }
     }
     this.recording.flush();
@@ -329,8 +378,8 @@ export class CartCollisionsModel implements TModel, TLabModel {
   /**
    * One sample per cart, as the Smart Cart would report it: displacement since
    * recording began, in whole encoder counts, positive the way the cart faces,
-   * times the Change Sign setting. Force is the load cell behind the bumper,
-   * positive when the bumper is pushed toward the cart's back.
+   * times the Change Sign setting. Force is the load cell behind the bumper in that
+   * same frame, so by default a push toward the cart's back reads negative.
    */
   private takeSample(forceOnBlue: number): void {
     const t = this.nextSampleTime;
@@ -346,12 +395,13 @@ export class CartCollisionsModel implements TModel, TLabModel {
     this.nextSampleTime = t + 1 / this.preferences.sampleRateProperty.value;
   }
 
+  /** Time is up, or a cart is about to hit a stop. A cart parked by a stop or leaving it is fine. */
   private shouldAutoStop(): boolean {
     const half = CART_LENGTH / 2;
     return (
       this.recordingTime >= MAX_RECORDING_TIME ||
-      this.state.xRed - half <= END_STOP_MARGIN ||
-      this.state.xBlue + half >= TRACK_LENGTH - END_STOP_MARGIN
+      (this.state.vRed < 0 && this.state.xRed - half <= END_STOP_MARGIN) ||
+      (this.state.vBlue > 0 && this.state.xBlue + half >= TRACK_LENGTH - END_STOP_MARGIN)
     );
   }
 

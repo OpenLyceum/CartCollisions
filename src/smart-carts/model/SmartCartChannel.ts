@@ -117,6 +117,9 @@ export class SmartCartChannel {
       }
       this.connectionStateProperty.value = ConnectionState.CONNECTED;
     } catch (error) {
+      // The link may be up even though streaming never started; don't leave the cart held.
+      await this.device.disconnect().catch(() => undefined);
+      this.deviceNameProperty.value = null;
       this.connectionStateProperty.value = ConnectionState.DISCONNECTED;
       if (!(error instanceof DeviceSelectionCancelled)) {
         this.errorMessageProperty.value = error instanceof Error ? error.message : String(error);
@@ -159,6 +162,11 @@ export class SmartCartChannel {
   public zero(): void {
     this.zeroOffset = this.lastRawPosition ?? 0;
     this.livePositionProperty.value = 0;
+  }
+
+  /** Corrects the cart's clock against the host's; call at the start of a run. */
+  public realignClock(): void {
+    this.device.realignClock?.();
   }
 
   private startPolling(): void {

@@ -8,10 +8,11 @@ import { ACQUISITION_UNITS } from "../../CartCollisionsConstants.js";
  * come from the real balance and are typed into the table.
  *
  * Recording zeroes both carts where they stand, like Capstone's default, and
- * gives both carts one shared clock so their traces line up on one graph.
+ * gives both carts one shared clock, realigned at each start, so their traces line
+ * up on one graph.
  */
 
-import { BooleanProperty, DerivedProperty, Property, type TReadOnlyProperty } from "scenerystack/axon";
+import { BooleanProperty, DerivedProperty, Emitter, Property, type TReadOnlyProperty } from "scenerystack/axon";
 import type { TModel } from "scenerystack/joist";
 import { MAX_RECORDING_TIME } from "../../CartCollisionsConstants.js";
 import CartCollisionsNamespace from "../../CartCollisionsNamespace.js";
@@ -50,10 +51,16 @@ export class SmartCartsModel implements TModel, TLabModel {
   public readonly experimentProperty = new Property<ExperimentValue>(Experiment.EXPLOSION);
   public readonly massModeProperty = new Property<MassModeValue>(MassMode.EQUAL);
   public readonly activeRowProperty: TReadOnlyProperty<RowId>;
+  public readonly autoStoppedEmitter = new Emitter();
 
   private readonly isRecordingWritable = new BooleanProperty(false);
   public readonly isRecordingProperty: TReadOnlyProperty<boolean> = this.isRecordingWritable;
   public readonly canRecordProperty: TReadOnlyProperty<boolean>;
+
+  /** Here the student says which run the real carts did, before or after recording it. */
+  public get fitRowProperty(): TReadOnlyProperty<RowId> {
+    return this.activeRowProperty;
+  }
 
   private readonly clock: Clock;
   private startTimeMs = 0;
@@ -79,8 +86,8 @@ export class SmartCartsModel implements TModel, TLabModel {
       (red, blue) => red === ConnectionState.CONNECTED || blue === ConnectionState.CONNECTED,
     );
     this.canRecordProperty.lazyLink((canRecord) => {
-      if (!canRecord) {
-        this.stop();
+      if (!canRecord && this.isRecordingWritable.value) {
+        this.autoStop();
       }
     });
   }
@@ -94,7 +101,7 @@ export class SmartCartsModel implements TModel, TLabModel {
       return;
     }
     if (time > MAX_RECORDING_TIME) {
-      this.stop();
+      this.autoStop();
       return;
     }
     trace.addSample(time, sample.position, sample.force);
@@ -106,7 +113,9 @@ export class SmartCartsModel implements TModel, TLabModel {
       return;
     }
     this.recording.clear();
-    this.graph.zoomAll();
+    this.graph.prepareForRun();
+    this.red.realignClock();
+    this.blue.realignClock();
     this.red.zero();
     this.blue.zero();
     this.startTimeMs = this.clock();
@@ -114,7 +123,17 @@ export class SmartCartsModel implements TModel, TLabModel {
   }
 
   public stop(): void {
-    this.isRecordingWritable.value = false;
+    if (this.isRecordingWritable.value) {
+      this.isRecordingWritable.value = false;
+      this.recording.flush();
+      this.graph.bringIntervalIntoView();
+    }
+  }
+
+  /** Ends a recording the student did not stop themselves. */
+  private autoStop(): void {
+    this.stop();
+    this.autoStoppedEmitter.emit();
   }
 
   public clear(): void {

@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { CART_LENGTH, PHYSICS_TIME_STEP, PLUNGER_COMPRESSIONS, TRACK_CENTER } from "../src/CartCollisionsConstants.js";
+import {
+  CART_LENGTH,
+  MASS_TOLERANCE,
+  MAX_PUSH_SPEED,
+  NOMINAL_BAR_MASS,
+  NOMINAL_CART_MASS,
+  PHYSICS_TIME_STEP,
+  PLUNGER_COMPRESSIONS,
+  TRACK_CENTER,
+  UNEQUAL_MASS_BAR_COUNT,
+} from "../src/CartCollisionsConstants.js";
 import {
   Bumper,
   type BumperValue,
@@ -52,6 +62,24 @@ describe("collisionPhysics", () => {
     expect(state.vRed).toBeCloseTo(((m1 - m2) / (m1 + m2)) * 0.4, 3);
     expect(state.vBlue).toBeCloseTo(((2 * m1) / (m1 + m2)) * 0.4, 3);
   });
+
+  for (const bars of [0, UNEQUAL_MASS_BAR_COUNT]) {
+    it(`magnets: no energy lost at the fastest push with the heaviest carts, ${bars} bars`, () => {
+      const { state } = collision(Bumper.MAGNET, 0);
+      state.vRed = MAX_PUSH_SPEED;
+      const parameters: CartsParameters = {
+        massRed: NOMINAL_CART_MASS + MASS_TOLERANCE,
+        massBlue: NOMINAL_CART_MASS + MASS_TOLERANCE + bars * (NOMINAL_BAR_MASS + MASS_TOLERANCE),
+        bumper: Bumper.MAGNET,
+        plungerExtension: 0,
+        rollingFriction: 0,
+      };
+      const before = totalKineticEnergy(state, parameters);
+      run(state, parameters, 0.3);
+      expect(state.vBlue).toBeGreaterThan(state.vRed);
+      expect(totalKineticEnergy(state, parameters) / before).toBeCloseTo(1, 3);
+    });
+  }
 
   it("Velcro: carts move together and lose m₂/(m₁+m₂) of the kinetic energy", () => {
     const { state, parameters } = collision(Bumper.VELCRO, 0.75);

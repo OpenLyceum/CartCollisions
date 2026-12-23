@@ -100,10 +100,40 @@ export class GraphState {
     this.timeRangeProperty.value = new Range(Math.max(0, start - margin), Math.min(MAX_RECORDING_TIME, end + margin));
   }
 
-  /** Show the whole recording. */
+  /** Show the whole recording, with the fit interval on it. */
   public zoomAll(): void {
+    this.showRecording();
+    this.bringIntervalIntoView();
+  }
+
+  /** Rescale for a run about to start. The interval stays put, so a repeat run can reuse it. */
+  public prepareForRun(): void {
+    this.showRecording();
+  }
+
+  private showRecording(): void {
     const duration = this.recording.duration;
     this.timeRangeProperty.value = new Range(0, Math.max(1, Math.ceil(duration * 2) / 2));
+  }
+
+  /**
+   * Slides the fit interval into the visible window, shortening it only if it is wider
+   * than the window. An edge outside the window has no handle to grab.
+   */
+  public bringIntervalIntoView(): void {
+    const { min, max } = this.timeRangeProperty.value;
+    const start = this.fitStartProperty.value;
+    const end = this.fitEndProperty.value;
+    const low = Math.min(start, end);
+    const high = Math.max(start, end);
+    if (low >= min && high <= max) {
+      return;
+    }
+    const span = Math.min(high - low, max - min);
+    const newLow = Math.max(min, Math.min(low, max - span));
+    const newHigh = Math.min(max, newLow + span);
+    this.fitStartProperty.value = start <= end ? newLow : newHigh;
+    this.fitEndProperty.value = start <= end ? newHigh : newLow;
   }
 
   public reset(): void {

@@ -13,7 +13,8 @@ graph, fit panel, recording controls and tables to either kind of bench.
 ## Key design decisions
 
 - Each bench owns a `Recording` and `GraphState`. Changing experiment or
-  mass mode selects a notebook row. Reset All leaves the shared tables
+  mass mode selects a notebook row. On the virtual screens fits go to
+  `fitRowProperty`, the row that was set up when the run was recorded. Reset All leaves the shared tables
   intact. The dialog has a separate clear action. `resetCarts()` preserves
   the recording for analysis.
 - `src/common/model/labTables.ts` calculates from the row's measurements.
@@ -23,7 +24,8 @@ graph, fit panel, recording controls and tables to either kind of bench.
 - `CartCollisionsModel.step` caps a frame at 50 ms and rounds moving time
   to whole 0.2 ms steps. At rest it advances the recording clock without
   solving forces, preserving the flat baseline before a push. Recording
-  stops automatically at 10 s or, while moving, within 1 cm of an end stop.
+  stops automatically at 10 s or when a cart moving toward an end stop comes
+  within 1 cm of it. `autoStoppedEmitter` lets the view announce that.
   The carts can continue moving after recording stops.
 
 ## Graph and accessibility
@@ -32,7 +34,9 @@ graph, fit panel, recording controls and tables to either kind of bench.
 depends on a recording revision, the selected quantity and both interval
 edges. Fit each trace on its own timestamps. `TimeGraphNode` uses a common
 time axis and a minimum vertical span so encoder noise cannot fill the graph.
-A pointer sweep sets the interval. Cart and interval handles support left
+A pointer sweep sets the interval. When a run ends, and on Show all,
+`GraphState.bringIntervalIntoView()` slides the interval into the window,
+because an edge outside it has no handle. Cart and interval handles support left
 and right arrows with Shift for finer steps. Finishing an interval edit
 queues `FitPanel.describeFits()` for both carts.
 
@@ -68,8 +72,11 @@ The local stream in `smartCartStream.ts` uses the cart's periodic sampler.
 Either connected channel enables Record. The model zeroes both, subtracts
 a common host start time and discards samples preceding it. Each decoder
 uses its own stream start plus sample index times period. Sequence gaps
-increment the missed-packet count without reconstructing missing time or
-distance. Do not assume synchronized clocks. Position is required, force
+increment the missed-packet count and advance the sample index by the samples
+those packets held, taken to be as full as the next one. The missing distance
+is not reconstructed. A loss of 32 or more packets wraps the sequence unseen,
+so Record also calls `realignClock()`, which shifts each decoder's clock until
+its promptest recent packet has no delay. This was tested with fake devices only. Position is required, force
 optional. `SmartCartChannel.accept` subtracts zero before applying the sign
 to position and forwards force unchanged.
 
@@ -84,9 +91,12 @@ bench. `smartCartPeriod` sets the hardware period (2–1000 ms, default 20).
 
 `tests/collisionPhysics.test.ts` isolates the three interactions with
 friction off and checks stopping separately. `tests/CartCollisionsModel.test.ts`
-covers sampling, reversed blue position, fitted velocities and auto-stop.
+covers sampling, reversed blue position, fitted velocities, dragging and auto-stop.
+`tests/GraphState.test.ts` covers the zoom window and fit interval across runs.
 `tests/fitMath.test.ts` and `tests/labTables.test.ts` check interval selection,
 uncertainty, calculations and export. `tests/smartCartStream.test.ts` exercises
 packet decoding and sequence wrap. `tests/SmartCartChannel.test.ts` checks
-stream and polling paths with fake devices. On real carts, roll each one
+stream and polling paths with fake devices. `tests/SmartCartsModel.test.ts`
+checks that two traces stay in step when packets are lost.
+`tests/accessibleText.test.ts` checks names and paragraphs. On real carts, roll each one
 separately and check zero, direction and packet loss before comparing peaks.

@@ -93,9 +93,12 @@ const ABSOLUTE_TOLERANCE: Record<Quantity, number> = {
   mass: 0.0005,
   velocity: 0.002,
   momentum: 0.001,
-  energy: 0.0005,
+  energy: 0.00006,
   percent: 1,
 };
+
+/** Floor for ΔE, in J: it is worked out from four energies that may each be rounded to 0.1 mJ. */
+const ENERGY_CHANGE_TOLERANCE = 0.00025;
 
 /** Relative tolerance for a calculated cell — allows for rounding the inputs to 3 figures. */
 const RELATIVE_TOLERANCE: number = LAB_TABLES_SETTINGS.RELATIVE_TOLERANCE;
@@ -109,9 +112,10 @@ const product = (a: number | null, b: number | null): number | null => (a === nu
 
 /**
  * Every analysis cell for one row, from its measurements; null where an input is
- * missing. ΔE/Eᵢ is a percentage, and null when Eᵢ is zero (an explosion starts at
- * rest, so its fractional change is undefined — the handout's question about
- * "where the extra energy came from" is the point there).
+ * missing. ΔE/Eᵢ is a percentage, and null when Eᵢ is zero or negligible beside E_f
+ * (an explosion starts at rest, so its fractional change is undefined, and a resting
+ * cart's fit may still read 0.001 m/s — the handout's question about "where the extra
+ * energy came from" is the point there).
  */
 export function computeDerived(m: MeasuredValues): DerivedValues {
   const dvBlue = difference(m.vBlueFinal, m.vBlueInitial);
@@ -124,7 +128,11 @@ export function computeDerived(m: MeasuredValues): DerivedValues {
   const final = eRedFinal === null || eBlueFinal === null ? null : eRedFinal + eBlueFinal;
   const dE = difference(final, initial);
   const dERatio =
-    dE === null || initial === null || Math.abs(initial) < LAB_TABLES_SETTINGS.MIN_INITIAL_ENERGY
+    dE === null ||
+    initial === null ||
+    final === null ||
+    initial < LAB_TABLES_SETTINGS.MIN_INITIAL_ENERGY ||
+    initial < LAB_TABLES_SETTINGS.MIN_INITIAL_ENERGY_FRACTION * final
       ? null
       : (100 * dE) / initial;
   return {
@@ -143,6 +151,7 @@ export function computeDerived(m: MeasuredValues): DerivedValues {
 
 /** Whether an entered value matches the expected one, within rounding. */
 export function isClose(column: ColumnId, entered: number, expected: number): boolean {
-  const tolerance = Math.max(RELATIVE_TOLERANCE * Math.abs(expected), ABSOLUTE_TOLERANCE[quantityOf(column)]);
+  const floor = column === "dE" ? ENERGY_CHANGE_TOLERANCE : ABSOLUTE_TOLERANCE[quantityOf(column)];
+  const tolerance = Math.max(RELATIVE_TOLERANCE * Math.abs(expected), floor);
   return Math.abs(entered - expected) <= tolerance;
 }

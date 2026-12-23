@@ -94,6 +94,7 @@ export class BluetoothSmartCart implements TSmartCartDevice {
   private readonly disconnectListeners: (() => void)[] = [];
   private disconnectRequested = false;
   private streamStats = "";
+  private decoder: PositionStreamDecoder | null = null;
 
   public get name(): string | null {
     return this.device?.name ?? null;
@@ -162,6 +163,7 @@ export class BluetoothSmartCart implements TSmartCartDevice {
     }
 
     const decoder = new PositionStreamDecoder(periodMs, performance.now());
+    this.decoder = decoder;
     let latestForce = Number.NaN;
     const packetsSinceAck = new Map<number, number>();
     let packets = 0;
@@ -179,7 +181,7 @@ export class BluetoothSmartCart implements TSmartCartDevice {
       if (serviceId === forceService) {
         latestForce = forceSamples(data).at(-1) ?? latestForce;
       } else if (serviceId === positionService) {
-        for (const sample of decoder.decode(data)) {
+        for (const sample of decoder.decode(data, performance.now())) {
           onSample({ timeMs: sample.timeMs, position: sample.position, force: latestForce });
         }
         this.streamStats = `counts ${decoder.totalCounts} · packets ${packets} · missed ${decoder.missedPackets}`;
@@ -187,6 +189,10 @@ export class BluetoothSmartCart implements TSmartCartDevice {
     };
 
     await device.sendCommand(0, startSamplingCommand(periodMs, channels.length));
+  }
+
+  public realignClock(): void {
+    this.decoder?.realign();
   }
 
   public async stopStreaming(): Promise<void> {

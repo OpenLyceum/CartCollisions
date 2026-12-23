@@ -19,7 +19,9 @@ empty carts. Unequal mass adds two bars to blue.
 
 In collision runs the centres start at 0.20 m and 0.65 m. A push sets
 red's speed to 0.1–1.0 m/s (default 0.4 m/s). In explosions the carts
-start touching at track centre. The three latch settings correspond to
+start touching at track centre. Resting carts can be dragged. Magnetic carts
+stay at least 8 cm apart, outside the magnets' range, and a loaded explosion
+pair stays 10 cm from each stop so it has room to launch. The three latch settings correspond to
 1, 2 and 3 cm of compression, initially 2 cm.
 
 ## Interactions
@@ -30,13 +32,15 @@ metres and seconds. Red feels the opposite force.
 
 | Interaction | Force on blue |
 |---|---|
-| Magnets for $d<0.08$ m | $3\times10^{-4}[(q+0.005)^{-2}-(0.085)^{-2}]$ |
+| Magnets for $d<0.08$ m | $5.5\times10^{-4}[(q+0.005)^{-2}-(0.085)^{-2}]$ |
 | Velcro after engagement | $-3000d+35w$ |
 | Released plunger of extension $x_p$ while $d<x_p$ | $200(x_p-q)$ |
 | Additional contact for overlapping, unlatched carts | $\max(0,-8000d+6w)$ |
 
 Velcro engages when the carts close to within 1 mm and replaces the bare
-contact law. End stops use damped contact. Semi-implicit Euler advances
+contact law. It holds until the student drags the resting carts apart. The
+magnets store up to 0.097 J before the bumpers touch, enough to keep the
+heaviest carts apart at the fastest push, so no energy goes into contact. End stops use damped contact. Semi-implicit Euler advances
 velocity before position in 0.2 ms steps. Rolling resistance reduces speed
 by up to $\mu g\Delta t$ each step, with $g=9.81$ m/s² and $\mu$ adjustable
 from 0 to 0.02 (default 0.002).
@@ -79,11 +83,12 @@ For each run, from Table 1's measured masses and velocities:
 - Δv = v_f − v_i, Δp = m Δv for each cart (eq. 1).
 - E = ½ m v² for each cart before and after (eq. 3).
 - E_f − E_i is the change in the total, and (E_f − E_i)/E_i is given in percent.
-  The percentage stays blank for |E_i| below 10⁻¹² J, including a launch from rest.
+  The percentage stays blank for E_i below 10⁻¹² J or below a tenth of E_f, which
+  covers a launch from rest even when a resting cart's fit is not exactly zero.
 
 A typed value is marked correct when it is within 2 % of the expected value or a
-small absolute floor (2 mm/s, 0.001 kg·m/s, 0.5 mJ, 1 percentage point), which
-allows for rounding the inputs to three figures.
+small absolute floor (2 mm/s, 0.001 kg·m/s, 0.06 mJ for one energy, 0.25 mJ for
+E_f − E_i, 1 percentage point), which allows for rounding to the decimals shown.
 
 ## Simplifications and assumptions
 

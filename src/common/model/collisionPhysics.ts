@@ -48,7 +48,7 @@ export type CartsState = {
   vRed: number;
   xBlue: number;
   vBlue: number;
-  /** True once the Velcro has grabbed. Never lets go. */
+  /** True once the Velcro has grabbed. No force here undoes it; only pulling the carts apart by hand does. */
   stuck: boolean;
   /** True once the plunger trigger has been tapped. */
   plungerReleased: boolean;

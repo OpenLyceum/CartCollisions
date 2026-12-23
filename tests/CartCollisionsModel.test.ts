@@ -1,5 +1,6 @@
 import { dotRandom } from "scenerystack/dot";
 import { beforeEach, describe, expect, it } from "vitest";
+import { CART_LENGTH, MAGNET_CUTOFF, TRACK_LENGTH } from "../src/CartCollisionsConstants.js";
 import { CartCollisionsModel } from "../src/common/model/CartCollisionsModel.js";
 import { fitLine } from "../src/common/model/fitMath.js";
 import { Experiment, type ExperimentValue, MassMode } from "../src/common/model/LabModel.js";
@@ -87,5 +88,129 @@ describe("CartCollisionsModel", () => {
     model.push();
     advance(model, 4);
     expect(model.isRecordingProperty.value).toBe(false);
+  });
+
+  it("announces an automatic stop, but not one the student makes", () => {
+    const model = bench(Experiment.INELASTIC);
+    let count = 0;
+    model.autoStoppedEmitter.addListener(() => count++);
+    model.record();
+    model.stop();
+    expect(count).toBe(0);
+    model.pushSpeedProperty.value = 1;
+    model.record();
+    model.push();
+    advance(model, 4);
+    expect(count).toBe(1);
+  });
+
+  describe("dragging carts", () => {
+    const gap = (model: CartCollisionsModel) =>
+      model.bluePositionProperty.value - model.redPositionProperty.value - CART_LENGTH;
+    const peakEnergy = (model: CartCollisionsModel, seconds: number) => {
+      let peak = 0;
+      for (let t = 0; t < seconds; t += FRAME) {
+        model.step(FRAME);
+        peak = Math.max(peak, model.kineticEnergy);
+      }
+      return peak;
+    };
+
+    /** A bench whose Velcro run has coasted to a stop with the carts stuck. */
+    const stuckAtRest = () => {
+      const preferences = new CartCollisionsPreferencesModel();
+      preferences.rollingFrictionProperty.value = 0.01;
+      const model = new CartCollisionsModel(Experiment.INELASTIC, new LabNotebook(), preferences);
+      model.push();
+      advance(model, 8);
+      expect(model.isMovingProperty.value).toBe(false);
+      expect(model.stuckProperty.value).toBe(true);
+      return model;
+    };
+
+    it("pulling stuck carts apart peels the Velcro, so a second run is a normal one", () => {
+      const model = stuckAtRest();
+      model.dragCart("red", 0.2);
+      expect(model.stuckProperty.value).toBe(false);
+      model.push();
+      const pushed = model.kineticEnergy;
+      expect(peakEnergy(model, 4)).toBeLessThanOrEqual(pushed);
+      expect(model.stuckProperty.value).toBe(true);
+    });
+
+    it("stuck carts left together stay stuck, with nothing stored in the joint", () => {
+      const model = stuckAtRest();
+      model.dragCart("red", model.bluePositionProperty.value);
+      expect(model.stuckProperty.value).toBe(true);
+      expect(gap(model)).toBeCloseTo(0, 12);
+    });
+
+    it("keeps magnetic carts out of each other's range, so a push adds no stored energy", () => {
+      for (const cart of ["red", "blue"] as const) {
+        const model = bench(Experiment.ELASTIC);
+        model.dragCart(cart, cart === "red" ? TRACK_LENGTH : 0);
+        expect(gap(model)).toBeCloseTo(MAGNET_CUTOFF, 9);
+        model.pushSpeedProperty.value = 0.1;
+        model.push();
+        const pushed = model.kineticEnergy;
+        expect(peakEnergy(model, 2)).toBeLessThanOrEqual(pushed * 1.001);
+      }
+    });
+
+    it("records a run that starts with a cart parked at an end stop", () => {
+      for (const experiment of [Experiment.INELASTIC, Experiment.ELASTIC]) {
+        for (const cart of ["red", "blue"] as const) {
+          const model = bench(experiment);
+          model.dragCart(cart, cart === "red" ? 0 : TRACK_LENGTH);
+          model.record();
+          model.push();
+          advance(model, 0.4);
+          expect(model.isRecordingProperty.value).toBe(true);
+        }
+      }
+    });
+
+    it("leaves a loaded explosion pair room to launch at either end", () => {
+      for (const position of [0, TRACK_LENGTH]) {
+        const model = bench(Experiment.EXPLOSION);
+        model.plungerSettingProperty.value = 3;
+        model.dragCart("red", position);
+        expect(gap(model)).toBeCloseTo(0, 12);
+        model.record();
+        model.trigger();
+        advance(model, 1);
+        expect(model.isRecordingProperty.value).toBe(false);
+        expect(model.recording.duration).toBeGreaterThan(0.1);
+      }
+    });
+  });
+
+  it("sends fits to the row that was recorded, not the one set up afterwards", () => {
+    const model = bench(Experiment.ELASTIC);
+    model.record();
+    model.massModeProperty.value = MassMode.UNEQUAL;
+    expect(model.activeRowProperty.value).toBe("elasticUnequal");
+    expect(model.fitRowProperty.value).toBe("elasticEqual");
+    model.record();
+    expect(model.fitRowProperty.value).toBe("elasticUnequal");
+    model.massModeProperty.value = MassMode.EQUAL;
+    model.clear();
+    expect(model.fitRowProperty.value).toBe("elasticEqual");
+  });
+
+  it("Reset All restores the bench but keeps the lab tables", () => {
+    const model = bench(Experiment.ELASTIC);
+    model.notebook.rows.elasticEqual.cells.massRed.value = 0.25;
+    model.massModeProperty.value = MassMode.UNEQUAL;
+    model.dragCart("red", 0.3);
+    model.record();
+    model.push();
+    advance(model, 0.5);
+    model.reset();
+    expect(model.massModeProperty.value).toBe(MassMode.EQUAL);
+    expect(model.redPositionProperty.value).toBeCloseTo(0.2, 9);
+    expect(model.recording.isEmpty).toBe(true);
+    expect(model.isRecordingProperty.value).toBe(false);
+    expect(model.notebook.rows.elasticEqual.cells.massRed.value).toBe(0.25);
   });
 });

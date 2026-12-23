@@ -46,6 +46,9 @@ export interface TSmartCartDevice {
 
   stopStreaming?(): Promise<void>;
 
+  /** Lines the streamed sample times up with the host clock again, correcting any accumulated error. */
+  realignClock?(): void;
+
   /** Raw stream statistics for `?showDiagnostics`, or empty. */
   readonly diagnostic?: string;
 

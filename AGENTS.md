@@ -47,6 +47,9 @@ Read both before changing model code.
 - **Calculated cells are graded against the student's own measurements**, never
   against the simulation's true velocities — the Smart Carts screen has no truth
   to compare with, and the lab grades arithmetic, not luck.
+- **Fits fill `fitRowProperty`, not `activeRowProperty`.** On the virtual screens it
+  is the row set up when the run was recorded, so changing the masses afterwards
+  does not misfile an old run.
 - **The blue cart reports a reversed sign by default** (`blueCartReversed`
   preference). This is the handout's reference-frame warning, reproduced on
   purpose; tests rely on it.
@@ -60,7 +63,11 @@ Smart Carts, connection and live position); traversal order is set in
 `LabScreenView.setTraversalOrder` with Reset All last. Carts and both fit-interval
 edges are `RichDragListener`s (left/right keys, Shift for fine steps), documented
 in `CartCollisionsKeyboardHelpContent`. Finishing an interval edit announces both
-fits.
+fits; automatic stops and Smart Cart connection errors are announced too. Readouts
+that matter (fits, balance, connection status) are `accessibleParagraph`s placed in
+the traversal order. The fit handles are sliders to a screen reader: put changing values
+in `aria-valuetext`, never in the name of a focused node (that rebuilds its DOM element
+and ends the keyboard drag).
 
 ## Compliance carve-outs
 
@@ -78,9 +85,12 @@ Deliberate departures from fleet conventions, kept here to explain them. No Bato
 | Path | Purpose |
 |---|---|
 | `tests/collisionPhysics.test.ts` | Momentum conserved in every mode; elastic/inelastic/explosion energies against the textbook formulas |
-| `tests/CartCollisionsModel.test.ts` | Sampling, encoder zero, blue-cart sign, fitted velocities, auto-stop |
+| `tests/CartCollisionsModel.test.ts` | Sampling, encoder zero, blue-cart sign, fitted velocities, dragging, auto-stop, recorded row |
+| `tests/GraphState.test.ts` | Zoom window and fit interval across recordings |
 | `tests/fitMath.test.ts`, `tests/labTables.test.ts` | Fit, differentiator, table formulas, tolerance, CSV |
 | `tests/SmartCartChannel.test.ts` | Connect / cancel / zero / Change Sign against `tests/helpers/FakeSmartCart.ts` |
+| `tests/SmartCartsModel.test.ts` | Shared clock with lost packets, start/stop, losing a cart, reset |
+| `tests/accessibleText.test.ts` | Accessible names and paragraphs, tick-label decimals |
 | `tests/memory-leak.test.ts` | `describeDisposalLeaks` for Recording, GraphState, LabNotebook, SmartCartChannel |
 | `tests/fuzz/fuzz.spec.ts` | Template-owned pointer + keyboard fuzz |
 

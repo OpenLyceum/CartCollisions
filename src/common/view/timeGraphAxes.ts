@@ -69,6 +69,8 @@ export const createTimeGraphAxes = (
 
     const xStep = niceStep(timeRange.getLength(), 6);
     const yStep = niceStep(yRange.getLength(), 5);
+    const xDecimalsChanged = xDecimals !== decimalsFor(xStep);
+    const yDecimalsChanged = yDecimals !== decimalsFor(yStep);
     xDecimals = decimalsFor(xStep);
     yDecimals = decimalsFor(yStep);
     for (const set of [xGrid, xTicks, xTickLabels]) {
@@ -76,6 +78,13 @@ export const createTimeGraphAxes = (
     }
     for (const set of [yGrid, yTicks, yTickLabels]) {
       set.setSpacing(yStep);
+    }
+    // The label sets cache their Text by value, so labels already on the axis keep the old format.
+    if (xDecimalsChanged) {
+      xTickLabels.invalidateTickLabelSet();
+    }
+    if (yDecimalsChanged) {
+      yTickLabels.invalidateTickLabelSet();
     }
     const zeroY = chartTransform.modelToViewY(0);
     zeroLine.visible = zeroY >= 0 && zeroY <= viewHeight;

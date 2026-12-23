@@ -95,6 +95,7 @@ export class TimeGraphNode extends Node {
       chartPickTarget: chartRectangle,
       fitStartAccessibleName: a11y.fitStartStringProperty,
       fitEndAccessibleName: a11y.fitEndStringProperty,
+      fitTimePattern: a11y.fitTimePatternStringProperty,
       fitHelpText: a11y.fitHelpStringProperty,
       onIntervalChanged: options.onIntervalChanged,
     });

@@ -3,10 +3,11 @@
  * handles with pointer + keyboard resize, and plot-wide sweep-to-mark.
  */
 
-import type { Property, TReadOnlyProperty } from "scenerystack/axon";
+import { Multilink, type Property, type TReadOnlyProperty } from "scenerystack/axon";
 import type { ChartTransform } from "scenerystack/bamboo";
-import { clamp, Matrix3 } from "scenerystack/dot";
+import { clamp, Matrix3, toFixed } from "scenerystack/dot";
 import { Shape } from "scenerystack/kite";
+import { StringUtils } from "scenerystack/phetcommon";
 import { DragListener, Line, Node, Path, Rectangle, RichDragListener } from "scenerystack/scenery";
 import CartCollisionsColors from "../../CartCollisionsColors.js";
 import { MAX_RECORDING_TIME, TIME_GRAPH_NODE_SETTINGS } from "../../CartCollisionsConstants.js";
@@ -30,7 +31,11 @@ const createHandle = (
     cursor: "ew-resize",
     tagName: "div",
     focusable: true,
+    ariaRole: "slider",
     accessibleName,
+    // A slider is not named by its content, so it needs the name as a label too. Scenery
+    // drops an aria-label set with setPDOMAttribute, so use its own option.
+    ariaLabel: accessibleName,
     accessibleHelpText,
     children: [
       // Wide transparent strip so the edge is easy to grab.
@@ -50,6 +55,25 @@ const createHandle = (
       ),
     ],
   });
+
+/**
+ * Presents a handle to a screen reader as a slider whose value is its time. The time must
+ * not go in the accessible name: changing the name rebuilds the DOM element, which drops
+ * focus and ends a keyboard drag after one step. Attributes update in place.
+ */
+const linkSliderValue = (
+  handle: Node,
+  timeProperty: TReadOnlyProperty<number>,
+  timePattern: TReadOnlyProperty<string>,
+): { dispose: () => void } => {
+  handle.setPDOMAttribute("aria-valuemin", 0);
+  handle.setPDOMAttribute("aria-valuemax", MAX_RECORDING_TIME);
+  return Multilink.multilink([timeProperty, timePattern], (time, pattern) => {
+    const timeString = toFixed(time, TIME_GRAPH_NODE_SETTINGS.FIT_TIME_DECIMALS);
+    handle.setPDOMAttribute("aria-valuenow", timeString);
+    handle.setPDOMAttribute("aria-valuetext", StringUtils.fillIn(pattern, { time: timeString }));
+  });
+};
 
 const timeFromViewX = (chartTransform: ChartTransform, viewWidth: number, x: number): number =>
   clamp(chartTransform.viewToModelX(clamp(x, 0, viewWidth)), 0, MAX_RECORDING_TIME);
@@ -71,8 +95,9 @@ const handleListener = (
     },
     keyboardDragListenerOptions: {
       keyboardDragDirection: "leftRight",
-      dragDelta: 6,
-      shiftDragDelta: 1,
+      dragDelta: TIME_GRAPH_NODE_SETTINGS.HANDLE_DRAG_DELTA,
+      shiftDragDelta: TIME_GRAPH_NODE_SETTINGS.HANDLE_SHIFT_DRAG_DELTA,
+      moveOnHoldInterval: TIME_GRAPH_NODE_SETTINGS.HANDLE_HOLD_INTERVAL_MS,
       drag: (_event, listener) => {
         property.value = timeFromViewX(chartTransform, viewWidth, handle.x + listener.modelDelta.x);
       },
@@ -93,6 +118,7 @@ export const createFitIntervalChrome = (options: {
   readonly chartPickTarget: Node;
   readonly fitStartAccessibleName: TReadOnlyProperty<string>;
   readonly fitEndAccessibleName: TReadOnlyProperty<string>;
+  readonly fitTimePattern: TReadOnlyProperty<string>;
   readonly fitHelpText: TReadOnlyProperty<string>;
   readonly onIntervalChanged?: (() => void) | undefined;
 }): FitIntervalChrome => {
@@ -111,6 +137,11 @@ export const createFitIntervalChrome = (options: {
 
   const fitStartHandle = createHandle(viewHeight, options.fitStartAccessibleName, options.fitHelpText);
   const fitEndHandle = createHandle(viewHeight, options.fitEndAccessibleName, options.fitHelpText);
+
+  const valueLinks = [
+    linkSliderValue(fitStartHandle, graph.fitStartProperty, options.fitTimePattern),
+    linkSliderValue(fitEndHandle, graph.fitEndProperty, options.fitTimePattern),
+  ];
 
   const startListener = handleListener(
     fitStartHandle,
@@ -179,7 +210,7 @@ export const createFitIntervalChrome = (options: {
     fitLines,
     fitStartHandle,
     fitEndHandle,
-    listeners: [startListener, endListener, sweepListener],
+    listeners: [startListener, endListener, sweepListener, ...valueLinks],
     updateFit,
   };
 };

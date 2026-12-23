@@ -3,7 +3,7 @@ import { FIT_PANEL_SETTINGS } from "../../CartCollisionsConstants.js";
  * FitPanel.ts
  *
  * Reads out the fit over the shaded interval for each cart, and sends a velocity
- * to the active row of Table 1. A velocity is the slope of the position fit, or the
+ * to the row of Table 1 that the run on the graph belongs to. A velocity is the slope of the position fit, or the
  * mean of the velocity graph over the interval — both are what a student would do
  * with Capstone's tools. A force graph has no velocity to send.
  */
@@ -37,6 +37,9 @@ function velocityFromFit(fit: LineFit | null, quantity: GraphQuantityValue): num
 export class FitPanel extends CartCollisionsPanel {
   public readonly sendButtons: readonly Node[];
 
+  /** The fits and the row they fill, readable as paragraphs, in reading order. */
+  public readonly readouts: readonly Node[];
+
   /** The current fits as one sentence, for a screen-reader announcement. */
   public readonly describeFits: () => string;
   private readonly disposeFitPanel: () => void;
@@ -53,13 +56,14 @@ export class FitPanel extends CartCollisionsPanel {
     });
 
     const rowName = DerivedProperty.deriveAny(
-      [model.activeRowProperty, ...Object.values(labels.rows), labels.rowPatternStringProperty],
+      [model.fitRowProperty, ...Object.values(labels.rows), labels.rowPatternStringProperty],
       () =>
         StringUtils.fillIn(labels.rowPatternStringProperty.value, {
-          row: labels.rows[`${model.activeRowProperty.value}StringProperty` as const].value,
+          row: labels.rows[`${model.fitRowProperty.value}StringProperty` as const].value,
         }),
     );
     const rowText = new Text(rowName, {
+      accessibleParagraph: rowName,
       font: SMALL_FONT,
       fill: CartCollisionsColors.textColorProperty,
       maxWidth: width,
@@ -101,6 +105,7 @@ export class FitPanel extends CartCollisionsPanel {
       return {
         property: textProperty,
         node: new Text(textProperty, {
+          accessibleParagraph: textProperty,
           font: FONT,
           fill,
           maxWidth: width - FIT_PANEL_SETTINGS.READOUT_MAX_WIDTH_OFFSET,
@@ -122,7 +127,7 @@ export class FitPanel extends CartCollisionsPanel {
     const send = (column: MeasuredColumn, pick: (fits: typeof graph.fitResultsProperty.value) => LineFit | null) => {
       const velocity = velocityFromFit(pick(graph.fitResultsProperty.value), graph.quantityProperty.value);
       if (velocity !== null) {
-        model.notebook.rows[model.activeRowProperty.value].cells[column].value = Number(toFixed(velocity, 3));
+        model.notebook.rows[model.fitRowProperty.value].cells[column].value = Number(toFixed(velocity, 3));
       }
     };
 
@@ -180,6 +185,7 @@ export class FitPanel extends CartCollisionsPanel {
     });
 
     this.sendButtons = [redBefore, redAfter, blueBefore, blueAfter];
+    this.readouts = [red.node, blue.node, rowText];
 
     this.describeFits = () =>
       StringUtils.fillIn(a11y.fitAnnouncementPatternStringProperty.value, {

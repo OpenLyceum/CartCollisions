@@ -9,7 +9,7 @@ import { BALANCE_PANEL_SETTINGS } from "../../CartCollisionsConstants.js";
 import { DerivedProperty, type TReadOnlyProperty } from "scenerystack/axon";
 import { toFixed } from "scenerystack/dot";
 import { StringUtils } from "scenerystack/phetcommon";
-import { Text, VBox } from "scenerystack/scenery";
+import { type Node, Text, VBox } from "scenerystack/scenery";
 import { PhetFont } from "scenerystack/scenery-phet";
 import { RectangularPushButton } from "scenerystack/sun";
 import CartCollisionsColors from "../../CartCollisionsColors.js";
@@ -24,13 +24,26 @@ const FONT = new PhetFont(BALANCE_PANEL_SETTINGS.FONT_SIZE);
 export class BalancePanel extends CartCollisionsPanel {
   public readonly sendButton: RectangularPushButton;
 
+  /** Each cart's mass, readable as a paragraph. */
+  public readonly readouts: readonly Node[];
+
   public constructor(model: CartCollisionsModel) {
     const labels = StringManager.getInstance().getLabelStrings();
 
-    const reading = (cart: TReadOnlyProperty<string>, mass: TReadOnlyProperty<number>) =>
-      new DerivedProperty([cart, mass, labels.massPatternStringProperty], (cartName, m, pattern) =>
+    const reading = (
+      cart: TReadOnlyProperty<string>,
+      mass: TReadOnlyProperty<number>,
+      fill: typeof CartCollisionsColors.redCartColorProperty,
+    ) => {
+      const textProperty = new DerivedProperty([cart, mass, labels.massPatternStringProperty], (cartName, m, pattern) =>
         StringUtils.fillIn(pattern, { cart: cartName, mass: toFixed(m, 4) }),
       );
+      return new Text(textProperty, { font: FONT, fill, accessibleParagraph: textProperty });
+    };
+    const readouts = [
+      reading(labels.redCartStringProperty, model.massRedProperty, CartCollisionsColors.redCartColorProperty),
+      reading(labels.blueCartStringProperty, model.massBlueProperty, CartCollisionsColors.blueCartColorProperty),
+    ];
 
     const sendButton = new RectangularPushButton({
       ...FLAT_PANEL_PUSH_BUTTON_OPTIONS,
@@ -56,19 +69,13 @@ export class BalancePanel extends CartCollisionsPanel {
             font: new PhetFont({ size: BALANCE_PANEL_SETTINGS.TITLE_FONT_SIZE, weight: "bold" }),
             fill: CartCollisionsColors.textColorProperty,
           }),
-          new Text(reading(labels.redCartStringProperty, model.massRedProperty), {
-            font: FONT,
-            fill: CartCollisionsColors.redCartColorProperty,
-          }),
-          new Text(reading(labels.blueCartStringProperty, model.massBlueProperty), {
-            font: FONT,
-            fill: CartCollisionsColors.blueCartColorProperty,
-          }),
+          ...readouts,
           sendButton,
         ],
       }),
       { minWidth: CONTROL_COLUMN_WIDTH, maxWidth: CONTROL_COLUMN_WIDTH },
     );
     this.sendButton = sendButton;
+    this.readouts = readouts;
   }
 }

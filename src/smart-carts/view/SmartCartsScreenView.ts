@@ -57,19 +57,19 @@ export class SmartCartsScreenView extends LabScreenView {
     bluePanel.left = redPanel.right + SMART_CARTS_SCREEN_VIEW_SETTINGS.PANEL_GAP;
     bluePanel.top = SCREEN_VIEW_MARGIN;
 
-    const hint = new Text(
+    const hintStringProperty =
       status === BluetoothStatus.INSECURE_CONTEXT
         ? labels.bluetoothInsecureStringProperty
         : bluetoothAvailable || status === BluetoothStatus.NO_BROWSER
           ? labels.smartCartHintStringProperty
-          : labels.bluetoothUnsupportedStringProperty,
-      {
-        font: new PhetFont(SMART_CARTS_SCREEN_VIEW_SETTINGS.HINT_FONT_SIZE),
-        fill: bluetoothAvailable ? CartCollisionsColors.textColorProperty : CartCollisionsColors.warningColorProperty,
-        maxWidth: this.leftAreaRight - 2 * SCREEN_VIEW_MARGIN,
-        left: SCREEN_VIEW_MARGIN,
-      },
-    );
+          : labels.bluetoothUnsupportedStringProperty;
+    const hint = new Text(hintStringProperty, {
+      font: new PhetFont(SMART_CARTS_SCREEN_VIEW_SETTINGS.HINT_FONT_SIZE),
+      fill: bluetoothAvailable ? CartCollisionsColors.textColorProperty : CartCollisionsColors.warningColorProperty,
+      maxWidth: this.leftAreaRight - 2 * SCREEN_VIEW_MARGIN,
+      left: SCREEN_VIEW_MARGIN,
+      accessibleParagraph: hintStringProperty,
+    });
     hint.top = Math.max(redPanel.bottom, bluePanel.bottom) + SMART_CARTS_SCREEN_VIEW_SETTINGS.HINT_TOP_GAP;
 
     this.addChild(redPanel);
@@ -125,7 +125,15 @@ export class SmartCartsScreenView extends LabScreenView {
     this.controlColumn.insertChild(0, runPanel);
 
     this.setTraversalOrder(
-      [redPanel.connectButton, redPanel.changeSignCheckbox, bluePanel.connectButton, bluePanel.changeSignCheckbox],
+      [
+        hint,
+        redPanel.connectButton,
+        redPanel.statusNode,
+        redPanel.changeSignCheckbox,
+        bluePanel.connectButton,
+        bluePanel.statusNode,
+        bluePanel.changeSignCheckbox,
+      ],
       [experimentRadio, massRadio],
     );
   }

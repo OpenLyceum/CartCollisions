@@ -11,7 +11,7 @@ import { SMART_CART_PANEL_SETTINGS } from "../../CartCollisionsConstants.js";
 import { DerivedProperty, type TReadOnlyProperty } from "scenerystack/axon";
 import { toFixed } from "scenerystack/dot";
 import { StringUtils } from "scenerystack/phetcommon";
-import { HBox, Text, VBox } from "scenerystack/scenery";
+import { HBox, type Node, Text, VBox } from "scenerystack/scenery";
 import { PhetFont } from "scenerystack/scenery-phet";
 import { Checkbox, RectangularPushButton } from "scenerystack/sun";
 import CartCollisionsColors from "../../CartCollisionsColors.js";
@@ -37,6 +37,9 @@ export class SmartCartPanel extends CartCollisionsPanel {
   public readonly connectButton: RectangularPushButton;
   public readonly changeSignCheckbox: Checkbox;
 
+  /** The connection state and any error, readable as a paragraph. */
+  public readonly statusNode: Node;
+
   public constructor(channel: SmartCartChannel, options: SmartCartPanelOptions) {
     const labels = StringManager.getInstance().getLabelStrings();
     const innerWidth = options.width - 24;
@@ -59,6 +62,24 @@ export class SmartCartPanel extends CartCollisionsPanel {
       [channel.errorMessageProperty, labels.connectionLostStringProperty],
       (message, lost) => (message === null ? "" : message === "disconnected" ? lost : message),
     );
+    const a11y = StringManager.getInstance().getA11yStrings();
+    const statusDescriptionProperty = new DerivedProperty(
+      [
+        options.title,
+        statusProperty,
+        errorProperty,
+        a11y.cartStatusPatternStringProperty,
+        a11y.cartErrorPatternStringProperty,
+      ],
+      (cart, status, error, statusPattern, errorPattern) =>
+        StringUtils.fillIn(error === "" ? statusPattern : errorPattern, { cart, status, error }),
+    );
+    const statusNode = new Text(statusProperty, {
+      font: FONT,
+      fill: CartCollisionsColors.textColorProperty,
+      maxWidth: innerWidth,
+      accessibleParagraph: statusDescriptionProperty,
+    });
     const liveProperty = new DerivedProperty(
       [channel.livePositionProperty, channel.connectionStateProperty, labels.livePositionPatternStringProperty],
       (position, state, pattern) =>
@@ -119,7 +140,7 @@ export class SmartCartPanel extends CartCollisionsPanel {
               connectButton,
             ],
           }),
-          new Text(statusProperty, { font: FONT, fill: CartCollisionsColors.textColorProperty, maxWidth: innerWidth }),
+          statusNode,
           new Text(errorProperty, {
             font: new PhetFont(SMART_CART_PANEL_SETTINGS.STATUS_FONT_SIZE),
             fill: CartCollisionsColors.warningColorProperty,
@@ -141,7 +162,14 @@ export class SmartCartPanel extends CartCollisionsPanel {
       { minWidth: options.width, maxWidth: options.width },
     );
 
+    errorProperty.lazyLink((error) => {
+      if (error !== "") {
+        connectButton.addAccessibleContextResponse(statusDescriptionProperty.value, "queue");
+      }
+    });
+
     this.connectButton = connectButton;
+    this.statusNode = statusNode;
     this.changeSignCheckbox = changeSignCheckbox;
   }
 }

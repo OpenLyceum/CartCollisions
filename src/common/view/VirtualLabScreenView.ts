@@ -66,6 +66,9 @@ export class VirtualLabScreenView extends LabScreenView {
     this.controlColumn.insertChild(0, experimentPanel);
     this.controlColumn.insertChild(1, balancePanel);
 
-    this.setTraversalOrder([redCart, blueCart], [...experimentPanel.traversal, balancePanel.sendButton]);
+    this.setTraversalOrder(
+      [redCart, blueCart],
+      [...experimentPanel.traversal, ...balancePanel.readouts, balancePanel.sendButton],
+    );
   }
 }

@@ -7,9 +7,9 @@ import { LAB_TABLES_DIALOG_SETTINGS } from "../../CartCollisionsConstants.js";
  * Velocities usually arrive from the fit panel and masses from the balance, but
  * any cell can be typed.
  *
- * "Check my calculations" colours each calculated cell against the value computed
- * from that row's own measurements; "Show expected values" prints that value
- * beneath. Measured cells are never graded — there is no right answer to a
+ * "Check my calculations" marks each calculated cell ✓ or ✗ (and tints it) against the
+ * value computed from that row's own measurements; "Show expected values" prints that
+ * value beneath. The cell's accessible name says both. Measured cells are never graded — there is no right answer to a
  * measurement.
  *
  * One dialog per screen view, all bound to the one shared LabNotebook.
@@ -50,6 +50,10 @@ const DIALOG_TEXT_FILL = CartCollisionsColors.controlSurfaceTextColorProperty;
 /** Largest magnitude a student may type into any cell. */
 const ENTRY_LIMIT: number = LAB_TABLES_DIALOG_SETTINGS.ENTRY_LIMIT;
 
+/** Marks beside a checked value, so right and wrong do not rest on the tint alone. */
+const CORRECT_MARK = "✓";
+const INCORRECT_MARK = "✗";
+
 const isDerived = (column: ColumnId): column is DerivedColumn =>
   (DERIVED_COLUMNS as readonly string[]).includes(column);
 
@@ -80,6 +84,18 @@ export class TableCellNode extends RectangularPushButton {
       maxWidth: CELL_WIDTH - LAB_TABLES_DIALOG_SETTINGS.EXPECTED_TEXT_MAX_WIDTH_OFFSET,
     });
 
+    /** Whether the entered value is right; null when it is not being checked or cannot be. */
+    const gradeCell = (): boolean | null => {
+      const entered = valueProperty.value;
+      const expected = isDerived(column) && notebook.checkProperty.value ? row.expectedFor(column) : null;
+      return entered === null || expected === null ? null : isClose(column, entered, expected);
+    };
+    /** The expected value as shown, or null when it is hidden or unknown. */
+    const expectedString = (): string | null => {
+      const expected = isDerived(column) && notebook.showAnswersProperty.value ? row.expectedFor(column) : null;
+      return expected === null ? null : formatQuantity(expected, quantity);
+    };
+
     // Everything the cell's appearance depends on, including the row's inputs.
     // (The cell's own Property is among the row's cells, so it is not listed twice.)
     const dependencies = [
@@ -90,32 +106,45 @@ export class TableCellNode extends RectangularPushButton {
     ];
 
     const baseColor = DerivedProperty.deriveAny(dependencies, () => {
-      if (!(isDerived(column) && notebook.checkProperty.value)) {
+      const correct = gradeCell();
+      if (correct === null) {
         return CartCollisionsColors.controlSurfaceColorProperty.value;
       }
-      const expected = row.expectedFor(column);
-      const entered = valueProperty.value;
-      if (entered === null || expected === null) {
-        return CartCollisionsColors.controlSurfaceColorProperty.value;
-      }
-      return isClose(column, entered, expected)
+      return correct
         ? CartCollisionsColors.correctColorProperty.value
         : CartCollisionsColors.incorrectColorProperty.value;
     });
 
-    const accessibleNameProperty = new DerivedProperty(
+    const rowNameProperty = labels.rows[`${row.id}StringProperty` as const];
+    const columnNameProperty = labels.columnNames[`${column}StringProperty` as const];
+    const accessibleNameProperty = DerivedProperty.deriveAny(
       [
-        valueProperty,
-        labels.rows[`${row.id}StringProperty` as const],
-        labels.columnNames[`${column}StringProperty` as const],
-        labels.emptyStringProperty,
+        ...dependencies,
+        rowNameProperty,
+        columnNameProperty,
+        a11y.cellValuePatternStringProperty,
+        a11y.cellCorrectPatternStringProperty,
+        a11y.cellIncorrectPatternStringProperty,
+        a11y.cellExpectedPatternStringProperty,
       ],
-      (value, rowName, columnName, empty) =>
-        StringUtils.fillIn(a11y.cellValuePatternStringProperty.value, {
-          row: rowName,
-          column: columnName,
-          value: value === null ? empty : formatQuantity(value, quantity),
-        }),
+      () => {
+        const value = valueProperty.value;
+        let name = StringUtils.fillIn(a11y.cellValuePatternStringProperty.value, {
+          row: rowNameProperty.value,
+          column: columnNameProperty.value,
+          value: value === null ? labels.emptyStringProperty.value : formatQuantity(value, quantity),
+        });
+        const correct = gradeCell();
+        if (correct !== null) {
+          const pattern = correct ? a11y.cellCorrectPatternStringProperty : a11y.cellIncorrectPatternStringProperty;
+          name = StringUtils.fillIn(pattern.value, { cell: name });
+        }
+        const expected = expectedString();
+        if (expected !== null) {
+          name = StringUtils.fillIn(a11y.cellExpectedPatternStringProperty.value, { cell: name, value: expected });
+        }
+        return name;
+      },
     );
 
     super({
@@ -142,10 +171,13 @@ export class TableCellNode extends RectangularPushButton {
 
     const appearance = Multilink.multilinkAny(dependencies, () => {
       const value = valueProperty.value;
-      valueText.string = value === null ? labels.emptyStringProperty.value : formatQuantity(value, quantity);
-      const expected = isDerived(column) ? row.expectedFor(column) : null;
-      expectedText.visible = notebook.showAnswersProperty.value && expected !== null;
-      expectedText.string = expected === null ? "" : `(${formatQuantity(expected, quantity)})`;
+      const correct = gradeCell();
+      const mark = correct === null ? "" : ` ${correct ? CORRECT_MARK : INCORRECT_MARK}`;
+      valueText.string =
+        value === null ? labels.emptyStringProperty.value : `${formatQuantity(value, quantity)}${mark}`;
+      const expected = expectedString();
+      expectedText.visible = expected !== null;
+      expectedText.string = expected === null ? "" : `(${expected})`;
     });
 
     this.disposeTableCellNode = () => {
@@ -282,6 +314,7 @@ export class LabTablesDialog extends Dialog {
     const questions = new VBox({
       align: "left",
       spacing: LAB_TABLES_DIALOG_SETTINGS.QUESTIONS_SPACING,
+      accessibleHeading: labels.conclusionTitleStringProperty,
       children: [
         new Text(labels.conclusionTitleStringProperty, { font: HEADER_FONT, fill: DIALOG_TEXT_FILL }),
         ...[
@@ -289,14 +322,15 @@ export class LabTablesDialog extends Dialog {
           labels.conclusion2StringProperty,
           labels.conclusion3StringProperty,
           labels.conclusion4StringProperty,
-        ].map(
-          (question, i) =>
-            new RichText(new DerivedProperty([question], (text) => `${i + 1}. ${text}`), {
-              font: questionFont,
-              fill: DIALOG_TEXT_FILL,
-              lineWrap: LAB_TABLES_DIALOG_SETTINGS.QUESTIONS_LINE_WRAP,
-            }),
-        ),
+        ].map((question, i) => {
+          const numberedProperty = new DerivedProperty([question], (text) => `${i + 1}. ${text}`);
+          return new RichText(numberedProperty, {
+            font: questionFont,
+            fill: DIALOG_TEXT_FILL,
+            lineWrap: LAB_TABLES_DIALOG_SETTINGS.QUESTIONS_LINE_WRAP,
+            accessibleParagraph: numberedProperty,
+          });
+        }),
       ],
     });
 

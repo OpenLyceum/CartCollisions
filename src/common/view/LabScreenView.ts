@@ -118,6 +118,12 @@ export class LabScreenView extends ScreenView {
       recordingText.visible = recording;
     });
 
+    // Stopping by hand renames the Record button; an automatic stop is silent unless announced.
+    const recordingStoppedStringProperty = StringManager.getInstance().getA11yStrings().recordingStoppedStringProperty;
+    labModel.autoStoppedEmitter.addListener(() =>
+      this.recordControls.recordButton.addAccessibleContextResponse(recordingStoppedStringProperty.value, "queue"),
+    );
+
     this.addChild(this.graphNode);
     this.addChild(recordingText);
     this.addChild(this.fitPanel);
@@ -136,6 +142,7 @@ export class LabScreenView extends ScreenView {
       this.graphNode.fitStartHandle,
       this.graphNode.fitEndHandle,
       this.graphNode.zoomButtons,
+      ...this.fitPanel.readouts,
       ...this.fitPanel.sendButtons,
     ];
     this.pdomControlAreaNode.pdomOrder = [...controls, this.recordControls, this.labTablesButton, this.resetAllButton];
